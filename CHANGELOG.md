@@ -12,6 +12,12 @@ From 1.1.0, each test version installs as **its own app** ("Pick 1.1.0", app ID
 `com.pickapp.pick.v1_1_0`), so older versions stay on the phone for side-by-side
 comparison. The store build (`--android-project-arg store=true`) is plain "Pick".
 
+## [1.2.1] - not yet tested on the phone
+
+- **No internet access:** the app no longer has internet permission, so Android
+  blocks every network call. Google ML Kit's usage statistics can't be sent;
+  photos, faces and names can't leave the phone. Everything works offline
+
 ## [1.2.0] - 2026-12-07
 
 - **People filter:** starts by itself, silently, when the results open. Pick
