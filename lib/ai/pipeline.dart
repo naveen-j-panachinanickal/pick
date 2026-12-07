@@ -81,6 +81,9 @@ class AnalysisPipeline {
   void cancel() => _cancelled = true;
 
   /// Analyses [assets], reporting progress through [onProgress].
+  ///
+  /// [kParallelPhotos] photos are in flight at once: while one waits for the
+  /// gallery or the face detector, another uses the CPU.
   Future<AnalysisResult> run(
     List<AssetEntity> assets, {
     void Function(PipelineProgress)? onProgress,
@@ -88,60 +91,55 @@ class AnalysisPipeline {
     _cancelled = false;
     final faceAnalyzer = FaceAnalyzer();
     final tmpDir = await getTemporaryDirectory();
-    final faceInput = File('${tmpDir.path}/pick_face_input.jpg');
+    final timing = _StageTiming()..wall.start();
 
     final photos = <PhotoAnalysis>[];
     final byId = <String, AssetEntity>{};
     var skipped = 0;
+    var next = 0; // Dart is single-threaded, so the workers share this safely.
+    var done = 0;
+
+    Future<void> worker(int slot) async {
+      final faceInput = File('${tmpDir.path}/pick_face_input_$slot.jpg');
+      try {
+        while (!_cancelled) {
+          final i = next++;
+          if (i >= assets.length) break;
+          final asset = assets[i];
+          Uint8List? small;
+          try {
+            final result = await _analyseOne(
+                asset, faceAnalyzer, faceInput, timing,
+                onSmallThumbnail: (t) => small = t);
+            if (result == null) {
+              skipped++;
+            } else {
+              photos.add(result);
+              byId[asset.id] = asset;
+            }
+          } catch (e, st) {
+            debugPrint('Pick: failed to analyse ${asset.id}: $e\n$st');
+            skipped++;
+          } finally {
+            done++;
+            onProgress?.call(
+                PipelineProgress(done, assets.length, lastThumbnail: small));
+          }
+        }
+      } finally {
+        if (await faceInput.exists()) await faceInput.delete();
+      }
+    }
 
     try {
-      for (var i = 0; i < assets.length; i++) {
-        if (_cancelled) break;
-        final asset = assets[i];
-        Uint8List? thumb;
-        try {
-          thumb = await _thumbnail(asset);
-          if (thumb == null) {
-            skipped++;
-            continue;
-          }
-
-          final quality = await compute(analyzeImageBytes, thumb);
-          if (quality == null) {
-            skipped++;
-            continue;
-          }
-
-          await faceInput.writeAsBytes(thumb, flush: true);
-          final faces = await faceAnalyzer.analyzeFile(faceInput.path);
-
-          final w = asset.orientatedWidth;
-          final h = asset.orientatedHeight;
-          photos.add(PhotoAnalysis(
-            id: asset.id,
-            takenAt: asset.createDateTime,
-            width: w,
-            height: h,
-            quality: quality,
-            faces: faces,
-            scores: scorer.score(
-                quality: quality, faces: faces, width: w, height: h),
-          ));
-          byId[asset.id] = asset;
-        } catch (e, st) {
-          debugPrint('Pick: failed to analyse ${asset.id}: $e\n$st');
-          skipped++;
-        } finally {
-          onProgress?.call(
-              PipelineProgress(i + 1, assets.length, lastThumbnail: thumb));
-        }
-      }
+      await Future.wait(List.generate(kParallelPhotos, worker));
     } finally {
       await faceAnalyzer.dispose();
-      if (await faceInput.exists()) await faceInput.delete();
     }
 
     final groups = grouper.group(photos);
+    timing.wall.stop();
+    debugPrint(timing.summary(photos.length, skipped));
     return AnalysisResult(
       photos: photos,
       assets: byId,
@@ -150,14 +148,94 @@ class AnalysisPipeline {
     );
   }
 
-  /// Thumbnail with the longest side = [kThumbnailSize], keeping aspect ratio.
-  Future<Uint8List?> _thumbnail(AssetEntity asset) {
+  /// Full analysis of one photo, or null if it can't be read.
+  Future<PhotoAnalysis?> _analyseOne(
+    AssetEntity asset,
+    FaceAnalyzer faceAnalyzer,
+    File faceInput,
+    _StageTiming timing, {
+    required void Function(Uint8List) onSmallThumbnail,
+  }) async {
+    // 1. Quality metrics from a small thumbnail: the gallery resizes it natively,
+    //    so Dart only decodes ~256 px instead of 720 px.
+    var sw = Stopwatch()..start();
+    final small = await _thumbnail(asset, kAnalysisSize, quality: 95);
+    timing.thumbnails += sw.elapsedMilliseconds;
+    if (small == null) return null;
+    onSmallThumbnail(small);
+
+    sw = Stopwatch()..start();
+    final quality = await compute(analyzeImageBytes, small);
+    timing.quality += sw.elapsedMilliseconds;
+    if (quality == null) return null;
+
+    final w = asset.orientatedWidth;
+    final h = asset.orientatedHeight;
+
+    // 2. Faces only when the photo is sharp enough to be a candidate: blurry
+    //    photos are skipped whatever their faces look like.
+    var faces = FaceMetrics.none;
+    final firstPass = scorer.score(
+        quality: quality, faces: FaceMetrics.none, width: w, height: h);
+    if (firstPass.flags.contains(PhotoFlag.blurry)) {
+      timing.facesSkipped++;
+    } else {
+      sw = Stopwatch()..start();
+      final big = await _thumbnail(asset, kThumbnailSize, quality: 85);
+      timing.thumbnails += sw.elapsedMilliseconds;
+      if (big != null) {
+        sw = Stopwatch()..start();
+        await faceInput.writeAsBytes(big, flush: true);
+        faces = await faceAnalyzer.analyzeFile(faceInput.path);
+        timing.faces += sw.elapsedMilliseconds;
+      }
+    }
+
+    return PhotoAnalysis(
+      id: asset.id,
+      takenAt: asset.createDateTime,
+      width: w,
+      height: h,
+      quality: quality,
+      faces: faces,
+      scores: faces.hasFaces
+          ? scorer.score(quality: quality, faces: faces, width: w, height: h)
+          : firstPass,
+    );
+  }
+
+  /// Thumbnail with the longest side = [longest], keeping aspect ratio.
+  Future<Uint8List?> _thumbnail(AssetEntity asset, int longest,
+      {required int quality}) {
     final w = math.max(1, asset.orientatedWidth);
     final h = math.max(1, asset.orientatedHeight);
-    final scale = kThumbnailSize / math.max(w, h);
+    final scale = longest / math.max(w, h);
     final size = scale >= 1
         ? ThumbnailSize(w, h)
         : ThumbnailSize((w * scale).round(), (h * scale).round());
-    return asset.thumbnailDataWithSize(size, quality: 90);
+    return asset.thumbnailDataWithSize(size, quality: quality);
+  }
+}
+
+/// How many photos are analysed at the same time.
+const int kParallelPhotos = 3;
+
+/// Time spent in each stage, summed over all workers (so the stages can add
+/// up to more than the wall-clock time). Printed to the log after each run.
+class _StageTiming {
+  final wall = Stopwatch();
+  int thumbnails = 0;
+  int quality = 0;
+  int faces = 0;
+  int facesSkipped = 0;
+
+  String summary(int analysed, int skipped) {
+    final secs = wall.elapsedMilliseconds / 1000;
+    final perPhoto =
+        analysed == 0 ? 0 : wall.elapsedMilliseconds ~/ analysed;
+    return 'Pick timing: $analysed photos ($skipped unreadable) in '
+        '${secs.toStringAsFixed(1)} s, $perPhoto ms/photo | busy time: '
+        'thumbnails ${thumbnails ~/ 1000} s, quality ${quality ~/ 1000} s, '
+        'faces ${faces ~/ 1000} s | face check skipped on $facesSkipped blurry';
   }
 }
