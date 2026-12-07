@@ -23,7 +23,8 @@ Checked December 2026.
 |---|---|---|
 | Google ML Kit face detection (already in Pick) | Free under Google's ML Kit terms | Finding faces and eyes |
 | YuNet face detector (OpenCV Zoo) | MIT | Only if face landmarks are needed for alignment |
-| ONNX Runtime | MIT | Running SFace on the phone |
+| ONNX Runtime (Microsoft, native library) | MIT | Running SFace on the phone |
+| `flutter_onnxruntime` (Flutter wrapper) | MIT | Calls ONNX Runtime from Dart. Avoid `fonix` (GPL-3.0, copyleft) |
 
 ### Remaining risk (no licence fee, but worth knowing)
 - The model licences above are free. The photos the models were *trained* on may have

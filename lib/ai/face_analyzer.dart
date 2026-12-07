@@ -12,6 +12,7 @@ class FaceAnalyzer {
       : _detector = FaceDetector(
           options: FaceDetectorOptions(
             enableClassification: true, // eyes open + smiling probabilities
+            enableLandmarks: true, // eyes, nose, mouth: to align faces for people
             performanceMode: FaceDetectorMode.fast,
             minFaceSize: 0.08,
           ),
@@ -20,9 +21,9 @@ class FaceAnalyzer {
   final FaceDetector _detector;
 
   /// Analyses an image file (the pipeline writes the thumbnail to a temp file).
-  Future<FaceMetrics> analyzeFile(String path) async {
+  Future<FaceResult> analyzeFile(String path) async {
     final faces = await _detector.processImage(InputImage.fromFilePath(path));
-    return summarize(faces
+    final metrics = summarize(faces
         .map((f) => DetectedFace(
               area: f.boundingBox.width * f.boundingBox.height,
               leftEyeOpen: f.leftEyeOpenProbability,
@@ -30,6 +31,37 @@ class FaceAnalyzer {
               smiling: f.smilingProbability,
             ))
         .toList());
+    return FaceResult(metrics, mainFaceBoxes(faces.map(_toBox).toList()));
+  }
+
+  static FaceBox _toBox(Face f) {
+    const order = [
+      FaceLandmarkType.leftEye,
+      FaceLandmarkType.rightEye,
+      FaceLandmarkType.noseBase,
+      FaceLandmarkType.leftMouth,
+      FaceLandmarkType.rightMouth,
+    ];
+    final points = [for (final t in order) f.landmarks[t]?.position];
+    final complete = points.every((p) => p != null);
+    return FaceBox(
+      left: f.boundingBox.left,
+      top: f.boundingBox.top,
+      width: f.boundingBox.width,
+      height: f.boundingBox.height,
+      landmarks: complete
+          ? [for (final p in points) ...[p!.x.toDouble(), p.y.toDouble()]]
+          : null,
+    );
+  }
+
+  /// The faces that matter: at least 25% of the largest face's area, the
+  /// same rule [summarize] uses. Largest first.
+  static List<FaceBox> mainFaceBoxes(List<FaceBox> boxes) {
+    if (boxes.isEmpty) return const [];
+    final largest = boxes.map((b) => b.area).reduce(math.max);
+    return boxes.where((b) => b.area >= 0.25 * largest).toList()
+      ..sort((a, b) => b.area.compareTo(a.area));
   }
 
   Future<void> dispose() => _detector.close();
@@ -62,6 +94,15 @@ class FaceAnalyzer {
       smile: smileCount == 0 ? 0.5 : smileSum / smileCount,
     );
   }
+}
+
+class FaceResult {
+  const FaceResult(this.metrics, this.boxes);
+
+  static const none = FaceResult(FaceMetrics.none, []);
+
+  final FaceMetrics metrics;
+  final List<FaceBox> boxes;
 }
 
 class DetectedFace {

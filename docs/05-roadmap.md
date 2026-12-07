@@ -53,10 +53,10 @@ Runs **after** the analysis, on demand, so the main analysis stays fast.
 - [ ] Choose a face-recognition model whose **licence allows commercial use**, for both
       the weights and their training data. Many free face models are research-only.
       Checked in [09-licences.md](09-licences.md): **SFace (Apache 2.0)** chosen, dlib backup.
-- [ ] "Find people" step: crop each main face (ML Kit already finds them), turn it into a
+- [x] "Find people" step (v1.2.0): crop each main face (ML Kit already finds them), turn it into a
       face fingerprint (embedding) with the model, and group similar faces into people
-- [ ] People row on the results screen: a face circle per person; tap to name ("Ram", "Sree")
-- [ ] Filters: **Ram alone** (Ram is the only main person), **Sree alone**, **Ram + Sree
+- [x] People row on the results screen (v1.2.0): a face circle per person; tap to name ("Ram", "Sree")
+- [x] Filters (v1.2.0): **Ram alone** (Ram is the only main person), **Sree alone**, **Ram + Sree
       together**, and "includes Ram" as an extra option
 - [ ] Merge two groups that are the same person; remove a wrong face from a group
 - [ ] Privacy: face fingerprints and names stay on the phone, are never uploaded, and can

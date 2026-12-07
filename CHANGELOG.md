@@ -12,7 +12,18 @@ From 1.1.0, each test version installs as **its own app** ("Pick 1.1.0", app ID
 `com.pickapp.pick.v1_1_0`), so older versions stay on the phone for side-by-side
 comparison. The store build (`--android-project-arg store=true`) is plain "Pick".
 
-## [1.1.0] - not yet tested on the phone
+## [1.2.0] - not yet tested on the phone
+
+- **People filter:** after the analysis, tap the people button. Pick groups the
+  faces into people; tap faces to filter, long-press to name them ("Ram").
+  "Only them" = Ram alone, or Ram and Sree with nobody else; "Includes" = every
+  photo with them
+- Face fingerprints come from the SFace model (OpenCV, Apache 2.0), run on the
+  phone. Faces and names stay in memory only: never uploaded, never saved
+- Known limits: names are forgotten when you leave the results; no merging of
+  two groups of one person yet; blurry photos have no face data
+
+## [1.1.0] - speed tested (235 photos in 8 s); blur check against 1.0.0 pending
 
 - Faster analysis: quality checks read a small thumbnail made by the phone,
   3 photos are analysed at once, and face checks are skipped on blurry photos

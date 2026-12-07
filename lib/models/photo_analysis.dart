@@ -62,6 +62,29 @@ class FaceMetrics {
   bool get hasFaces => count > 0;
 }
 
+/// One face that matters in a photo (background faces excluded), in the
+/// pixels of the 720 px analysis thumbnail. Used to find people.
+class FaceBox {
+  const FaceBox({
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.height,
+    this.landmarks,
+  });
+
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+
+  /// Two eyes, nose base and two mouth corners as x,y pairs (10 numbers), in
+  /// any left/right order; null when ML Kit didn't find them all.
+  final List<double>? landmarks;
+
+  double get area => width * height;
+}
+
 enum UseCase {
   best('Best'),
   social('Social'),
@@ -119,6 +142,7 @@ class PhotoAnalysis {
     required this.quality,
     required this.faces,
     required this.scores,
+    this.faceBoxes = const [],
   });
 
   final String id;
@@ -130,6 +154,9 @@ class PhotoAnalysis {
   final QualityMetrics quality;
   final FaceMetrics faces;
   final PhotoScores scores;
+
+  /// The faces that matter, for finding people.
+  final List<FaceBox> faceBoxes;
 
   /// Duplicate/burst group this photo belongs to (set by DuplicateGrouper).
   int groupId = -1;

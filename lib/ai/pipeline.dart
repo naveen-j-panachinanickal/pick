@@ -177,27 +177,26 @@ class AnalysisPipeline {
 
     // 2. Faces only when the photo is sharp enough to be a candidate: blurry
     //    photos are skipped whatever their faces look like.
-    var faces = FaceMetrics.none;
+    var found = FaceResult.none;
     final firstPass = scorer.score(
         quality: quality, faces: FaceMetrics.none, width: w, height: h);
     if (firstPass.flags.contains(PhotoFlag.blurry)) {
       timing.facesSkipped++;
     } else {
-      {
-        sw = Stopwatch()..start();
-        try {
-          await faceInput.writeAsBytes(thumb, flush: true);
-          faces = await faceAnalyzer.analyzeFile(faceInput.path);
-        } catch (e) {
-          // A failed face check must never drop the photo: keep it, scored
-          // without faces. Log only the first error to keep the log readable.
-          if (timing.faceErrors++ == 0) {
-            debugPrint('Pick: face check failed (photo kept): $e');
-          }
+      sw = Stopwatch()..start();
+      try {
+        await faceInput.writeAsBytes(thumb, flush: true);
+        found = await faceAnalyzer.analyzeFile(faceInput.path);
+      } catch (e) {
+        // A failed face check must never drop the photo: keep it, scored
+        // without faces. Log only the first error to keep the log readable.
+        if (timing.faceErrors++ == 0) {
+          debugPrint('Pick: face check failed (photo kept): $e');
         }
-        timing.faces += sw.elapsedMilliseconds;
       }
+      timing.faces += sw.elapsedMilliseconds;
     }
+    final faces = found.metrics;
 
     return PhotoAnalysis(
       id: asset.id,
@@ -206,23 +205,30 @@ class AnalysisPipeline {
       height: h,
       quality: quality,
       faces: faces,
+      faceBoxes: found.boxes,
       scores: faces.hasFaces
           ? scorer.score(quality: quality, faces: faces, width: w, height: h)
           : firstPass,
     );
   }
 
-  /// Thumbnail with the longest side = [longest], keeping aspect ratio.
   Future<Uint8List?> _thumbnail(AssetEntity asset, int longest,
-      {required int quality}) {
-    final w = math.max(1, asset.orientatedWidth);
-    final h = math.max(1, asset.orientatedHeight);
-    final scale = longest / math.max(w, h);
-    final size = scale >= 1
-        ? ThumbnailSize(w, h)
-        : ThumbnailSize((w * scale).round(), (h * scale).round());
-    return asset.thumbnailDataWithSize(size, quality: quality);
-  }
+          {required int quality}) =>
+      thumbnailOf(asset, longest, quality: quality);
+}
+
+/// Thumbnail with the longest side = [longest], keeping aspect ratio.
+/// Face boxes are in the pixels of `thumbnailOf(asset, kThumbnailSize)`, so
+/// finding people asks for exactly the same thumbnail again.
+Future<Uint8List?> thumbnailOf(AssetEntity asset, int longest,
+    {int quality = 90}) {
+  final w = math.max(1, asset.orientatedWidth);
+  final h = math.max(1, asset.orientatedHeight);
+  final scale = longest / math.max(w, h);
+  final size = scale >= 1
+      ? ThumbnailSize(w, h)
+      : ThumbnailSize((w * scale).round(), (h * scale).round());
+  return asset.thumbnailDataWithSize(size, quality: quality);
 }
 
 /// How many photos are analysed at the same time.
