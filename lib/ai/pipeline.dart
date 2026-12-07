@@ -185,8 +185,16 @@ class AnalysisPipeline {
       timing.thumbnails += sw.elapsedMilliseconds;
       if (big != null) {
         sw = Stopwatch()..start();
-        await faceInput.writeAsBytes(big, flush: true);
-        faces = await faceAnalyzer.analyzeFile(faceInput.path);
+        try {
+          await faceInput.writeAsBytes(big, flush: true);
+          faces = await faceAnalyzer.analyzeFile(faceInput.path);
+        } catch (e) {
+          // A failed face check must never drop the photo: keep it, scored
+          // without faces. Log only the first error to keep the log readable.
+          if (timing.faceErrors++ == 0) {
+            debugPrint('Pick: face check failed (photo kept): $e');
+          }
+        }
         timing.faces += sw.elapsedMilliseconds;
       }
     }
@@ -228,6 +236,7 @@ class _StageTiming {
   int quality = 0;
   int faces = 0;
   int facesSkipped = 0;
+  int faceErrors = 0;
 
   String summary(int analysed, int skipped) {
     final secs = wall.elapsedMilliseconds / 1000;
@@ -236,6 +245,7 @@ class _StageTiming {
     return 'Pick timing: $analysed photos ($skipped unreadable) in '
         '${secs.toStringAsFixed(1)} s, $perPhoto ms/photo | busy time: '
         'thumbnails ${thumbnails ~/ 1000} s, quality ${quality ~/ 1000} s, '
-        'faces ${faces ~/ 1000} s | face check skipped on $facesSkipped blurry';
+        'faces ${faces ~/ 1000} s | face check skipped on $facesSkipped blurry, '
+        'failed on $faceErrors';
   }
 }

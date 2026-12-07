@@ -9,6 +9,10 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    buildFeatures {
+        resValues = true // for the per-version app name below
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -27,6 +31,18 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // Test builds: every version installs as its own app ("Pick 1.1.0",
+        // com.pickapp.pick.v1_1_0), so older versions stay on the phone for
+        // comparison. The store build passes `--android-project-arg store=true`
+        // and gets the plain "Pick" / com.pickapp.pick.
+        if (project.findProperty("store") == "true") {
+            resValue("string", "app_name", "Pick")
+        } else {
+            val version = flutter.versionName ?: "dev"
+            applicationIdSuffix = ".v" + version.replace('.', '_')
+            resValue("string", "app_name", "Pick $version")
+        }
     }
 
     buildTypes {
@@ -34,6 +50,11 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // R8 code shrinking broke ML Kit face detection in 1.1.0 (every call
+            // failed with a NullPointerException in obfuscated code). Off until
+            // proper keep rules are written and tested; speed is unaffected.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }
