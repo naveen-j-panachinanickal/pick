@@ -28,7 +28,7 @@ See [07-competitors.md](07-competitors.md) and [08-app-store-research.md](08-app
 - [x] Competitor and app store research
 
 ## Phase 1: Make it work on a real phone (now)
-- [ ] Android SDK + emulator/phone set up; first run of Pick
+- [x] Android SDK + phone set up; first run of Pick (v1.0.0: 525 photos in ~3 min, no crashes)
 - [ ] Fix whatever breaks on a real device
 - [ ] Test on 3–5 of your own real trips
 - [ ] Cache analysis per photo (SQLite/Drift) so re-opening a trip is instant
@@ -42,10 +42,28 @@ See [07-competitors.md](07-competitors.md) and [08-app-store-research.md](08-app
 - [ ] Calibrate thresholds; fit a small learned model on the raw metrics
 - [ ] On-device aesthetic model (NIMA-style TFLite) for composition and "wow"
 - [ ] Scene labels (beach, mountain, food, people) and horizon-tilt detection
-- [ ] **Swipe keep/skip** on results, which feeds "learn my taste"
+- [x] Swipe left/right to browse photos in the photo view (v1.1.0)
+- [ ] Keep/skip review mode, which feeds "learn my taste" (later; browsing comes first, by choice)
 
 **Quality bar:** at least 7 of Pick's top 10 are photos you would have chosen yourself.
 
+## Phase 2b: People filter, "photos of Ram, of Sree, or both"
+Runs **after** the analysis, on demand, so the main analysis stays fast.
+
+- [ ] Choose a face-recognition model whose **licence allows commercial use**, for both
+      the weights and their training data. Many free face models are research-only.
+      This is the gate: nothing ships until the licence is clear.
+- [ ] "Find people" step: crop each main face (ML Kit already finds them), turn it into a
+      face fingerprint (embedding) with the model, and group similar faces into people
+- [ ] People row on the results screen: a face circle per person; tap to name ("Ram", "Sree")
+- [ ] Filters: **Ram alone** (Ram is the only main person), **Sree alone**, **Ram + Sree
+      together**, and "includes Ram" as an extra option
+- [ ] Merge two groups that are the same person; remove a wrong face from a group
+- [ ] Privacy: face fingerprints and names stay on the phone, are never uploaded, and can
+      be deleted in one tap. Declare it in the privacy policy and Play's data safety form
+      (face data is sensitive biometric data)
+
+**Quality bar:** on a real trip, at least 9 of 10 photos under "Ram alone" really are Ram alone.
 ## Phase 3: Finished results, the differentiator
 - [ ] Smart crops: Instagram 4:5 and 1:1, stories 9:16, phone wallpaper, desktop wallpaper
 - [ ] **Set as wallpaper** directly (Android)

@@ -6,10 +6,72 @@ import '../ai/pipeline.dart';
 import '../models/photo_analysis.dart';
 import '../widgets/photo_tile.dart';
 
-/// Big photo, score breakdown ("why this rank") and the similar shots it beat.
-class PhotoDetailScreen extends StatelessWidget {
+/// Photo view for a list of photos: swipe left/right to browse, like the
+/// gallery. Each page shows the big photo, the score breakdown ("why this
+/// rank") and the similar shots it beat.
+class PhotoDetailScreen extends StatefulWidget {
   const PhotoDetailScreen({
     super.key,
+    required this.result,
+    required this.photos,
+    required this.initialIndex,
+    required this.useCase,
+    this.showRanks = false,
+  });
+
+  final AnalysisResult result;
+
+  /// The photos to browse, in the order they appear in the grid.
+  final List<PhotoAnalysis> photos;
+  final int initialIndex;
+  final UseCase useCase;
+
+  /// Show "#rank" in the title (ranked tabs) rather than plain position.
+  final bool showRanks;
+
+  @override
+  State<PhotoDetailScreen> createState() => _PhotoDetailScreenState();
+}
+
+class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
+  late final PageController _controller =
+      PageController(initialPage: widget.initialIndex);
+  late int _index = widget.initialIndex;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = widget.photos[_index];
+    final score = (photo.scores.forUseCase(widget.useCase) * 100).round();
+    final position = widget.showRanks
+        ? '#${_index + 1}'
+        : '${_index + 1} / ${widget.photos.length}';
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('$position · ${widget.useCase.label} score $score'),
+      ),
+      body: PageView.builder(
+        controller: _controller,
+        itemCount: widget.photos.length,
+        onPageChanged: (i) => setState(() => _index = i),
+        itemBuilder: (context, i) => _PhotoPage(
+          result: widget.result,
+          photo: widget.photos[i],
+          useCase: widget.useCase,
+        ),
+      ),
+    );
+  }
+}
+
+class _PhotoPage extends StatelessWidget {
+  const _PhotoPage({
     required this.result,
     required this.photo,
     required this.useCase,
@@ -26,107 +88,105 @@ class PhotoDetailScreen extends StatelessWidget {
     final s = photo.scores;
     final similar = result.similarTo(photo);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('${useCase.label} score ${(s.forUseCase(useCase) * 100).round()}'),
-      ),
-      body: ListView(
-        children: [
-          AspectRatio(
-            aspectRatio: photo.width / (photo.height == 0 ? 1 : photo.height),
-            child: Image(
-              image: AssetEntityImageProvider(
-                asset,
-                isOriginal: false,
-                thumbnailSize: const ThumbnailSize.square(1600),
-              ),
-              fit: BoxFit.contain,
+    return ListView(
+      children: [
+        AspectRatio(
+          aspectRatio: photo.width / (photo.height == 0 ? 1 : photo.height),
+          child: Image(
+            image: AssetEntityImageProvider(
+              asset,
+              isOriginal: false,
+              thumbnailSize: const ThumbnailSize.square(1600),
             ),
+            fit: BoxFit.contain,
           ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (s.flags.isNotEmpty) ...[
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final f in s.flags)
-                        Chip(
-                          avatar: const Icon(Icons.warning_amber, size: 18),
-                          label: Text(f.label),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (!photo.isBestInGroup) ...[
-                  Text('A better similar shot exists in this group.',
-                      style: theme.textTheme.bodyMedium),
-                  const SizedBox(height: 12),
-                ],
-                Text('Why this score', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 8),
-                _ScoreBar('Sharpness', s.sharpness),
-                _ScoreBar('Lighting / exposure', s.exposure),
-                _ScoreBar('Contrast', s.contrast),
-                _ScoreBar('Colour', s.colorful),
-                if (s.faces != null)
-                  _ScoreBar(
-                      'Faces (${photo.faces.count}) · eyes open, smiles',
-                      s.faces!),
-                const Divider(height: 32),
-                _ScoreBar('Overall', s.overall),
-                for (final u in UseCase.values.where((u) => u != UseCase.best))
-                  _ScoreBar(u.label, s.forUseCase(u)),
-                const SizedBox(height: 8),
-                Text(
-                  '${photo.width} × ${photo.height} · '
-                  '${photo.megapixels.toStringAsFixed(1)} MP',
-                  style: theme.textTheme.bodySmall,
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (s.flags.isNotEmpty) ...[
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final f in s.flags)
+                      Chip(
+                        avatar: const Icon(Icons.warning_amber, size: 18),
+                        label: Text(f.label),
+                      ),
+                  ],
                 ),
+                const SizedBox(height: 12),
               ],
-            ),
+              if (!photo.isBestInGroup) ...[
+                Text('A better similar shot exists in this group.',
+                    style: theme.textTheme.bodyMedium),
+                const SizedBox(height: 12),
+              ],
+              Text('Why this score', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 8),
+              _ScoreBar('Sharpness', s.sharpness),
+              _ScoreBar('Lighting / exposure', s.exposure),
+              _ScoreBar('Contrast', s.contrast),
+              _ScoreBar('Colour', s.colorful),
+              if (s.faces != null)
+                _ScoreBar(
+                    'Faces (${photo.faces.count}) · eyes open, smiles',
+                    s.faces!),
+              const Divider(height: 32),
+              _ScoreBar('Overall', s.overall),
+              for (final u in UseCase.values.where((u) => u != UseCase.best))
+                _ScoreBar(u.label, s.forUseCase(u)),
+              const SizedBox(height: 8),
+              Text(
+                '${photo.width} × ${photo.height} · '
+                '${photo.megapixels.toStringAsFixed(1)} MP',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
           ),
-          if (similar.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text('Similar shots (${similar.length})',
-                  style: theme.textTheme.titleMedium),
-            ),
-            SizedBox(
-              height: 110,
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                scrollDirection: Axis.horizontal,
-                itemCount: similar.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 6),
-                itemBuilder: (context, i) {
-                  final p = similar[i];
-                  return SizedBox(
-                    width: 110,
-                    child: PhotoTile(
-                      asset: result.assets[p.id]!,
-                      score: p.scores.overall,
-                      onTap: () => Navigator.of(context).pushReplacement(
-                        MaterialPageRoute(
-                          builder: (_) => PhotoDetailScreen(
-                            result: result,
-                            photo: p,
-                            useCase: useCase,
-                          ),
+        ),
+        if (similar.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text('Similar shots (${similar.length})',
+                style: theme.textTheme.titleMedium),
+          ),
+          SizedBox(
+            height: 110,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              scrollDirection: Axis.horizontal,
+              itemCount: similar.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              itemBuilder: (context, i) {
+                final p = similar[i];
+                return SizedBox(
+                  width: 110,
+                  child: PhotoTile(
+                    asset: result.assets[p.id]!,
+                    score: p.scores.overall,
+                    // Opens the similar shots on their own, so swiping there
+                    // compares them side by side.
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => PhotoDetailScreen(
+                          result: result,
+                          photos: similar,
+                          initialIndex: i,
+                          useCase: useCase,
                         ),
                       ),
                     ),
-                  );
-                },
-              ),
+                  ),
+                );
+              },
             ),
-            const SizedBox(height: 24),
-          ],
+          ),
+          const SizedBox(height: 24),
         ],
-      ),
+      ],
     );
   }
 }

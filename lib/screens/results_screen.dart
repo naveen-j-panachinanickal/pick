@@ -121,8 +121,10 @@ class _Grid extends StatelessWidget {
           onTap: () => Navigator.of(context).push(MaterialPageRoute(
             builder: (_) => PhotoDetailScreen(
               result: result,
-              photo: p,
+              photos: photos,
+              initialIndex: i,
               useCase: useCase,
+              showRanks: showRanks,
             ),
           )),
         );
