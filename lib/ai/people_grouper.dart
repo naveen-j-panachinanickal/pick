@@ -74,6 +74,26 @@ class PeopleResult {
   List<Person> visible({int minPhotos = 2}) =>
       people.where((p) => p.photoIds.length >= minPhotos).toList();
 
+  /// The people in a photo worth a badge (in at least [minPhotos] photos),
+  /// biggest face first.
+  List<Person> peopleIn(String photoId, {int minPhotos = 2}) {
+    final ids = personIdsByPhoto[photoId] ?? const [];
+    final seen = <int>{};
+    return [
+      for (final id in ids)
+        if (id >= 0 &&
+            seen.add(id) &&
+            people[id].photoIds.length >= minPhotos)
+          people[id],
+    ];
+  }
+
+  /// Photos of [person], for the person page.
+  List<String> photosOf(Person person, PeopleMode mode) => [
+        for (final photoId in person.photoIds)
+          if (matches(photoId, {person.id}, mode)) photoId,
+      ];
+
   bool matches(String photoId, Set<int> selected, PeopleMode mode) {
     if (selected.isEmpty) return true;
     final ids = personIdsByPhoto[photoId];

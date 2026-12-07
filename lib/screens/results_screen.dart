@@ -38,20 +38,14 @@ class _ResultsScreenState extends State<ResultsScreen> {
         .toList();
   }
 
-  // Finding people starts by itself when the results open; the photos are
-  // usable straight away and the people row fills in when it's ready.
+  // Finding people starts by itself, silently, when the results open; the
+  // photos are usable straight away and the people row appears when ready.
   final PeopleFinder _finder = PeopleFinder();
-  bool _finding = false;
-  (int, int) _progress = (0, 0);
-  String? _peopleError;
 
   @override
   void initState() {
     super.initState();
-    if (_hasFaces) {
-      _finding = true;
-      _findPeople();
-    }
+    if (_hasFaces) _findPeople();
   }
 
   @override
@@ -62,42 +56,21 @@ class _ResultsScreenState extends State<ResultsScreen> {
 
   Future<void> _findPeople() async {
     try {
-      final found = await _finder.run(
-        result,
-        onProgress: (done, total) {
-          if (mounted) setState(() => _progress = (done, total));
-        },
-      );
+      final found = await _finder.run(result);
       if (!mounted) return;
       setState(() {
         _people = found;
         _selected.clear();
       });
     } catch (e) {
-      if (mounted) setState(() => _peopleError = '$e');
-    } finally {
-      if (mounted) setState(() => _finding = false);
+      // Silent: the photos work without people; the log says why.
+      debugPrint('Pick: finding people failed: $e');
     }
   }
 
-  Widget _findingBar(BuildContext context) {
-    final (done, total) = _progress;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            total == 0
-                ? 'Finding people…'
-                : 'Finding people… $done of $total photos with faces',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 4),
-          LinearProgressIndicator(value: total == 0 ? null : done / total),
-        ],
-      ),
-    );
+  /// Names may change on the photo or person screens: redraw on return.
+  void _refresh() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _rename(Person person) async {
@@ -162,14 +135,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
         ),
         body: Column(
           children: [
-            if (_finding) _findingBar(context),
+            // The scan runs silently: the row just appears when it's ready.
             if (_people != null) _peopleBar(context),
-            if (_peopleError != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Text('Couldn\'t find people: $_peopleError',
-                    style: Theme.of(context).textTheme.bodySmall),
-              ),
             _Summary(
               result: result,
               rejected: result.rejected().length,
@@ -184,12 +151,16 @@ class _ResultsScreenState extends State<ResultsScreen> {
                       photos: _filter(result.ranked(u)),
                       useCase: u,
                       showRanks: true,
+                      people: _people,
+                      onReturn: _refresh,
                     ),
                   _Grid(
                     result: result,
                     photos: rejected,
                     useCase: UseCase.best,
                     showRanks: false,
+                    people: _people,
+                    onReturn: _refresh,
                   ),
                 ],
               ),
@@ -332,12 +303,16 @@ class _Grid extends StatelessWidget {
     required this.photos,
     required this.useCase,
     required this.showRanks,
+    this.people,
+    this.onReturn,
   });
 
   final AnalysisResult result;
   final List<PhotoAnalysis> photos;
   final UseCase useCase;
   final bool showRanks;
+  final PeopleResult? people;
+  final VoidCallback? onReturn;
 
   @override
   Widget build(BuildContext context) {
@@ -368,8 +343,9 @@ class _Grid extends StatelessWidget {
               initialIndex: i,
               useCase: useCase,
               showRanks: showRanks,
+              people: people,
             ),
-          )),
+          )).then((_) => onReturn?.call()),
         );
       },
     );

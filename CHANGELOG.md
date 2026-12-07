@@ -14,8 +14,9 @@ comparison. The store build (`--android-project-arg store=true`) is plain "Pick"
 
 ## [1.2.0] - not yet tested on the phone
 
-- **People filter:** starts by itself when the results open (photos are usable
-  meanwhile). Pick groups the faces into people; tap faces to filter,
+- **People filter:** starts by itself, silently, when the results open.
+- **Face badges:** in the photo view, small faces in the bottom-right corner show
+  who is in the photo; tap one to see all their photos (or only those alone). Pick groups the faces into people; tap faces to filter,
   long-press to name them ("Ram").
   "Only them" = Ram alone, or Ram and Sree with nobody else; "Includes" = every
   photo with them

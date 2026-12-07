@@ -125,6 +125,16 @@ void main() {
       test('Ram and Sree together, just them', () {
         expect(show({ramId, sreeId}, PeopleMode.only), ['p3']);
       });
+      test('badges: people in a photo, ignoring one-photo strangers', () {
+        expect(result.peopleIn('p3').map((p) => p.id).toSet(), {ramId, sreeId});
+        expect(result.peopleIn('p4').map((p) => p.id), [ramId]);
+      });
+      test('person page: all photos of Ram, or Ram alone', () {
+        final ram = result.people[ramId];
+        expect(result.photosOf(ram, PeopleMode.includes).toSet(),
+            {'p1', 'p3', 'p4'});
+        expect(result.photosOf(ram, PeopleMode.only), ['p1']);
+      });
       test('nothing selected shows every photo', () {
         expect(show({}, PeopleMode.only).length, 5);
       });

@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:photo_manager_image_provider/photo_manager_image_provider.dart';
 
+import '../ai/people_grouper.dart';
 import '../ai/pipeline.dart';
 import '../models/photo_analysis.dart';
 import '../widgets/photo_tile.dart';
+import 'person_screen.dart';
 
 /// Photo view for a list of photos: swipe left/right to browse, like the
 /// gallery. Each page shows the big photo, the score breakdown ("why this
@@ -17,6 +19,7 @@ class PhotoDetailScreen extends StatefulWidget {
     required this.initialIndex,
     required this.useCase,
     this.showRanks = false,
+    this.people,
   });
 
   final AnalysisResult result;
@@ -28,6 +31,9 @@ class PhotoDetailScreen extends StatefulWidget {
 
   /// Show "#rank" in the title (ranked tabs) rather than plain position.
   final bool showRanks;
+
+  /// People found in the photos, for the face badges (null until found).
+  final PeopleResult? people;
 
   @override
   State<PhotoDetailScreen> createState() => _PhotoDetailScreenState();
@@ -64,6 +70,8 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
           result: widget.result,
           photo: widget.photos[i],
           useCase: widget.useCase,
+          people: widget.people,
+          onPeopleChanged: () => setState(() {}),
         ),
       ),
     );
@@ -75,11 +83,15 @@ class _PhotoPage extends StatelessWidget {
     required this.result,
     required this.photo,
     required this.useCase,
+    this.people,
+    this.onPeopleChanged,
   });
 
   final AnalysisResult result;
   final PhotoAnalysis photo;
   final UseCase useCase;
+  final PeopleResult? people;
+  final VoidCallback? onPeopleChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -92,13 +104,30 @@ class _PhotoPage extends StatelessWidget {
       children: [
         AspectRatio(
           aspectRatio: photo.width / (photo.height == 0 ? 1 : photo.height),
-          child: Image(
-            image: AssetEntityImageProvider(
-              asset,
-              isOriginal: false,
-              thumbnailSize: const ThumbnailSize.square(1600),
-            ),
-            fit: BoxFit.contain,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image(
+                image: AssetEntityImageProvider(
+                  asset,
+                  isOriginal: false,
+                  thumbnailSize: const ThumbnailSize.square(1600),
+                ),
+                fit: BoxFit.contain,
+              ),
+              if (people != null)
+                Positioned(
+                  right: 8,
+                  bottom: 8,
+                  child: _FaceBadges(
+                    result: result,
+                    people: people!,
+                    inPhoto: people!.peopleIn(photo.id),
+                    useCase: useCase,
+                    onChanged: onPeopleChanged,
+                  ),
+                ),
+            ],
           ),
         ),
         Padding(
@@ -176,6 +205,7 @@ class _PhotoPage extends StatelessWidget {
                           photos: similar,
                           initialIndex: i,
                           useCase: useCase,
+                          people: people,
                         ),
                       ),
                     ),
@@ -186,6 +216,67 @@ class _PhotoPage extends StatelessWidget {
           ),
           const SizedBox(height: 24),
         ],
+      ],
+    );
+  }
+}
+
+/// Small round faces in the photo's corner, one per person in it. Tap one to
+/// see more photos of that person.
+class _FaceBadges extends StatelessWidget {
+  const _FaceBadges({
+    required this.result,
+    required this.people,
+    required this.inPhoto,
+    required this.useCase,
+    this.onChanged,
+  });
+
+  final AnalysisResult result;
+  final PeopleResult people;
+  final List<Person> inPhoto;
+  final UseCase useCase;
+  final VoidCallback? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    if (inPhoto.isEmpty) return const SizedBox.shrink();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final person in inPhoto)
+          Padding(
+            padding: const EdgeInsets.only(left: 6),
+            child: Tooltip(
+              message: person.label,
+              child: GestureDetector(
+                onTap: () => Navigator.of(context)
+                    .push(MaterialPageRoute(
+                      builder: (_) => PersonScreen(
+                        result: result,
+                        people: people,
+                        person: person,
+                        useCase: useCase,
+                      ),
+                    ))
+                    .then((_) => onChanged?.call()),
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    boxShadow: [BoxShadow(blurRadius: 4, color: Colors.black38)],
+                  ),
+                  child: CircleAvatar(
+                    radius: 16,
+                    backgroundImage: person.bestFace.avatar == null
+                        ? null
+                        : MemoryImage(person.bestFace.avatar!),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
