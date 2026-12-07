@@ -156,16 +156,19 @@ class AnalysisPipeline {
     _StageTiming timing, {
     required void Function(Uint8List) onSmallThumbnail,
   }) async {
-    // 1. Quality metrics from a small thumbnail: the gallery resizes it natively,
-    //    so Dart only decodes ~256 px instead of 720 px.
+    // 1. Quality metrics from the 720 px thumbnail, shrunk to 256 px in Dart
+    //    with pixel averaging. The thresholds are calibrated for exactly this:
+    //    a 256 px thumbnail made by the phone looked sharper (JPEG artifacts
+    //    read as detail), so 1.1.0's first build flagged no blurry photos.
+    //    The same bytes are reused for the face check, so one fetch per photo.
     var sw = Stopwatch()..start();
-    final small = await _thumbnail(asset, kAnalysisSize, quality: 95);
+    final thumb = await _thumbnail(asset, kThumbnailSize, quality: 90);
     timing.thumbnails += sw.elapsedMilliseconds;
-    if (small == null) return null;
-    onSmallThumbnail(small);
+    if (thumb == null) return null;
+    onSmallThumbnail(thumb);
 
     sw = Stopwatch()..start();
-    final quality = await compute(analyzeImageBytes, small);
+    final quality = await compute(analyzeImageBytes, thumb);
     timing.quality += sw.elapsedMilliseconds;
     if (quality == null) return null;
 
@@ -180,13 +183,10 @@ class AnalysisPipeline {
     if (firstPass.flags.contains(PhotoFlag.blurry)) {
       timing.facesSkipped++;
     } else {
-      sw = Stopwatch()..start();
-      final big = await _thumbnail(asset, kThumbnailSize, quality: 85);
-      timing.thumbnails += sw.elapsedMilliseconds;
-      if (big != null) {
+      {
         sw = Stopwatch()..start();
         try {
-          await faceInput.writeAsBytes(big, flush: true);
+          await faceInput.writeAsBytes(thumb, flush: true);
           faces = await faceAnalyzer.analyzeFile(faceInput.path);
         } catch (e) {
           // A failed face check must never drop the photo: keep it, scored
