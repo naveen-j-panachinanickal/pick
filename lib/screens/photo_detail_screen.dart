@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:photo_manager_image_provider/photo_manager_image_provider.dart';
@@ -5,7 +7,9 @@ import 'package:photo_manager_image_provider/photo_manager_image_provider.dart';
 import '../ai/people_grouper.dart';
 import '../ai/pipeline.dart';
 import '../models/photo_analysis.dart';
+import '../widgets/make_it_great.dart';
 import '../widgets/photo_tile.dart';
+import 'edit_screen.dart';
 import 'person_screen.dart';
 
 /// Photo view for a list of photos: swipe left/right to browse, like the
@@ -44,10 +48,90 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
       PageController(initialPage: widget.initialIndex);
   late int _index = widget.initialIndex;
 
+  // The "N ways to make this better" pop-up: slides in when a photo that can
+  // be improved is shown, slides away by itself after a few seconds.
+  bool _bannerVisible = false;
+  int _bannerCount = 0;
+  Timer? _bannerTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showBanner());
+  }
+
   @override
   void dispose() {
+    _bannerTimer?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  PhotoSuggestions _suggestionsFor(PhotoAnalysis p) =>
+      PhotoSuggestions.of(widget.result, p);
+
+  void _showBanner() {
+    if (!mounted) return;
+    _bannerTimer?.cancel();
+    final count = _suggestionsFor(widget.photos[_index]).count;
+    setState(() {
+      _bannerCount = count;
+      _bannerVisible = count > 0;
+    });
+    if (count > 0) {
+      _bannerTimer = Timer(const Duration(seconds: 4), () {
+        if (mounted) setState(() => _bannerVisible = false);
+      });
+    }
+  }
+
+  void _openBetterShot(PhotoAnalysis better) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => PhotoDetailScreen(
+        result: widget.result,
+        photos: [better, ...widget.result.similarTo(better)],
+        initialIndex: 0,
+        useCase: widget.useCase,
+        people: widget.people,
+      ),
+    ));
+  }
+
+  void _createEdit(PhotoAnalysis photo, PhotoSuggestions s) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => EditScreen(
+        asset: widget.result.assets[photo.id]!,
+        tips: s.tips,
+      ),
+    ));
+  }
+
+  void _openSuggestions() {
+    _bannerTimer?.cancel();
+    setState(() => _bannerVisible = false);
+    final photo = widget.photos[_index];
+    final s = _suggestionsFor(photo);
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: MakeItGreatCard(
+            suggestions: s,
+            onOpenBetterShot: () {
+              Navigator.of(sheet).pop();
+              _openBetterShot(s.betterShot!);
+            },
+            onCreateEdit: () {
+              Navigator.of(sheet).pop();
+              _createEdit(photo, s);
+            },
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -62,17 +146,44 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
       appBar: AppBar(
         title: Text('$position · ${widget.useCase.label} score $score'),
       ),
-      body: PageView.builder(
-        controller: _controller,
-        itemCount: widget.photos.length,
-        onPageChanged: (i) => setState(() => _index = i),
-        itemBuilder: (context, i) => _PhotoPage(
-          result: widget.result,
-          photo: widget.photos[i],
-          useCase: widget.useCase,
-          people: widget.people,
-          onPeopleChanged: () => setState(() {}),
-        ),
+      body: Stack(
+        children: [
+          PageView.builder(
+            controller: _controller,
+            itemCount: widget.photos.length,
+            onPageChanged: (i) {
+              setState(() => _index = i);
+              _showBanner();
+            },
+            itemBuilder: (context, i) {
+              final p = widget.photos[i];
+              final s = _suggestionsFor(p);
+              return _PhotoPage(
+                result: widget.result,
+                photo: p,
+                useCase: widget.useCase,
+                people: widget.people,
+                onPeopleChanged: () => setState(() {}),
+                suggestions: s,
+                onOpenBetterShot:
+                    s.betterShot == null ? null : () => _openBetterShot(s.betterShot!),
+                onCreateEdit: () => _createEdit(p, s),
+              );
+            },
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 24,
+            child: Center(
+              child: SuggestionBanner(
+                visible: _bannerVisible,
+                count: _bannerCount,
+                onTap: _openSuggestions,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -85,6 +196,9 @@ class _PhotoPage extends StatelessWidget {
     required this.useCase,
     this.people,
     this.onPeopleChanged,
+    required this.suggestions,
+    this.onOpenBetterShot,
+    this.onCreateEdit,
   });
 
   final AnalysisResult result;
@@ -92,6 +206,9 @@ class _PhotoPage extends StatelessWidget {
   final UseCase useCase;
   final PeopleResult? people;
   final VoidCallback? onPeopleChanged;
+  final PhotoSuggestions suggestions;
+  final VoidCallback? onOpenBetterShot;
+  final VoidCallback? onCreateEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -148,11 +265,12 @@ class _PhotoPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
               ],
-              if (!photo.isBestInGroup) ...[
-                Text('A better similar shot exists in this group.',
-                    style: theme.textTheme.bodyMedium),
-                const SizedBox(height: 12),
-              ],
+              MakeItGreatCard(
+                suggestions: suggestions,
+                onOpenBetterShot: onOpenBetterShot,
+                onCreateEdit: onCreateEdit,
+              ),
+              const Divider(height: 32),
               Text('Why this score', style: theme.textTheme.titleMedium),
               const SizedBox(height: 8),
               _ScoreBar('Sharpness', s.sharpness),

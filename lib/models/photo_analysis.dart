@@ -13,6 +13,7 @@ class QualityMetrics {
     required this.shadowClip,
     required this.colorfulness,
     required this.dHash,
+    this.colorCast = 0,
   });
 
   /// Variance of the Laplacian over the whole image (in 0-255 units squared).
@@ -38,6 +39,10 @@ class QualityMetrics {
 
   /// 64-bit perceptual difference hash.
   final int dHash;
+
+  /// Average red minus blue over the mid-tones, -1..1: above 0 looks too
+  /// warm (yellow/orange), below 0 too cool (blue). Drives the Warmth tip.
+  final double colorCast;
 }
 
 /// Face measurements from ML Kit.

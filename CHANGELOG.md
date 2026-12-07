@@ -12,6 +12,20 @@ From 1.1.0, each test version installs as **its own app** ("Pick 1.1.0", app ID
 `com.pickapp.pick.v1_1_0`), so older versions stay on the phone for side-by-side
 comparison. The store build (`--android-project-arg store=true`) is plain "Pick".
 
+## [1.3.0] - not yet tested on the phone
+
+- **Make it great:** in the photo view, scroll down to see what would make the
+  photo better, with values: "Contrast +12", "Warmth -8", "Highlights -30".
+  If a similar shot is better (eyes open, sharper), it says so and opens it
+- **Suggestion pop-up:** when a photo opens, a small pop-up says "3 ways to make
+  this better" and slides away after 4 seconds. Tap it to see the suggestions.
+  Nothing is changed unless you ask
+- **Create edit:** opens an editor with the suggested values already set.
+  Sliders for brightness, contrast, highlights, shadows, saturation, warmth and
+  sharpen; hold the photo to see the original; Reset goes back to the
+  suggestions. "Save copy" adds a new photo to the gallery; the original is
+  never changed. All done on the phone, offline
+
 ## [1.2.1] - not yet tested on the phone
 
 - **No internet access:** the app no longer has internet permission, so Android

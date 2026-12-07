@@ -78,6 +78,8 @@ QualityMetrics analyzeFrame(RgbFrame f) {
   var sumL = 0.0, sumL2 = 0.0;
   var hi = 0, lo = 0;
   var sumRg = 0.0, sumRg2 = 0.0, sumYb = 0.0, sumYb2 = 0.0;
+  var sumCast = 0.0;
+  var castCount = 0;
   for (var i = 0; i < n; i++) {
     final r = f.r[i], g = f.g[i], b = f.b[i];
     final l = 0.299 * r + 0.587 * g + 0.114 * b;
@@ -86,6 +88,11 @@ QualityMetrics analyzeFrame(RgbFrame f) {
     sumL2 += l * l;
     if (l > 0.97) hi++;
     if (l < 0.03) lo++;
+    // Colour cast from mid-tones only: very dark or blown pixels say little.
+    if (l > 0.15 && l < 0.9) {
+      sumCast += r - b;
+      castCount++;
+    }
 
     // Hasler & Süsstrunk colorfulness, in 0..255 space.
     final rg = (r - g) * 255;
@@ -114,6 +121,7 @@ QualityMetrics analyzeFrame(RgbFrame f) {
     shadowClip: lo / n,
     colorfulness: colorfulness,
     dHash: differenceHash(luma, w, h),
+    colorCast: castCount == 0 ? 0 : sumCast / castCount,
   );
 }
 
