@@ -14,12 +14,12 @@ comparison. The store build (`--android-project-arg store=true`) is plain "Pick"
 
 ## [1.2.0] - not yet tested on the phone
 
-- **People filter:** starts by itself, silently, when the results open.
+- **People filter:** starts by itself, silently, when the results open. Pick
+  groups the faces into people; tap faces to filter, long-press to name them
+  ("Ram"). "Only them" = Ram alone, or Ram and Sree with nobody else;
+  "Includes" = every photo with them
 - **Face badges:** in the photo view, small faces in the bottom-right corner show
-  who is in the photo; tap one to see all their photos (or only those alone). Pick groups the faces into people; tap faces to filter,
-  long-press to name them ("Ram").
-  "Only them" = Ram alone, or Ram and Sree with nobody else; "Includes" = every
-  photo with them
+  who is in the photo; tap one to see all their photos (or only those alone)
 - Face fingerprints come from the SFace model (OpenCV, Apache 2.0), run on the
   phone. Faces and names stay in memory only: never uploaded, never saved
 - Known limits: names are forgotten when you leave the results; no merging of
