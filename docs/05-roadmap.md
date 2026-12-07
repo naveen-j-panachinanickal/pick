@@ -52,7 +52,7 @@ Runs **after** the analysis, on demand, so the main analysis stays fast.
 
 - [ ] Choose a face-recognition model whose **licence allows commercial use**, for both
       the weights and their training data. Many free face models are research-only.
-      This is the gate: nothing ships until the licence is clear.
+      Checked in [09-licences.md](09-licences.md): **SFace (Apache 2.0)** chosen, dlib backup.
 - [ ] "Find people" step: crop each main face (ML Kit already finds them), turn it into a
       face fingerprint (embedding) with the model, and group similar faces into people
 - [ ] People row on the results screen: a face circle per person; tap to name ("Ram", "Sree")

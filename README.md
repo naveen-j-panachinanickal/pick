@@ -24,6 +24,7 @@ Photos never leave the phone for the core features: the analysis runs on the dev
 | [Setup](docs/06-setup.md) | Install Flutter, generate platforms, run the app |
 | [Competitors](docs/07-competitors.md) | Existing apps, gaps, and where Pick can win |
 | [App store research](docs/08-app-store-research.md) | Store competitors, user complaints, keywords, launch requirements |
+| [Licences](docs/09-licences.md) | Free-for-commercial-use check of every AI model |
 
 ## Quick start
 
