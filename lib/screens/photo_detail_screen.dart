@@ -118,7 +118,7 @@ class _PhotoPage extends StatelessWidget {
               if (people != null)
                 Positioned(
                   right: 8,
-                  bottom: 8,
+                  top: 8,
                   child: _FaceBadges(
                     result: result,
                     people: people!,
