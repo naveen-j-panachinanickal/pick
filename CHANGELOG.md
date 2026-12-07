@@ -12,7 +12,14 @@ From 1.1.0, each test version installs as **its own app** ("Pick 1.1.0", app ID
 `com.pickapp.pick.v1_1_0`), so older versions stay on the phone for side-by-side
 comparison. The store build (`--android-project-arg store=true`) is plain "Pick".
 
-## [1.3.0] - not yet tested on the phone
+## [1.4.0] - not yet tested on the phone
+
+1.3.0 was never released; its features ship here together with sharing.
+
+- **Share:** a share button in the photo view sends the original photo, and
+  "Share" in the editor sends the edited version (without saving it), through
+  Android's share sheet: WhatsApp, Instagram, Bluetooth, anything. Pick itself
+  still has no internet access; the app you share to does the sending
 
 - **Make it great:** in the photo view, scroll down to see what would make the
   photo better, with values: "Contrast +12", "Warmth -8", "Highlights -30".

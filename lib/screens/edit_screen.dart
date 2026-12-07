@@ -7,6 +7,7 @@ import 'package:photo_manager/photo_manager.dart';
 import '../ai/photo_editor.dart';
 import '../ai/photo_tips.dart';
 import '../ai/pipeline.dart';
+import '../ai/share.dart';
 import '../widgets/make_it_great.dart';
 
 /// The edit, made from Pick's suggestions: every slider starts at the
@@ -32,6 +33,7 @@ class _EditScreenState extends State<EditScreen> {
   Uint8List? _edited;
   bool _showOriginal = false;
   bool _saving = false;
+  bool _sharing = false;
   int _renderId = 0;
   Timer? _debounce;
 
@@ -76,17 +78,39 @@ class _EditScreenState extends State<EditScreen> {
     _render();
   }
 
+  /// The edit at full size, made from the original photo.
+  Future<Uint8List> _renderFull() async {
+    final original = await widget.asset.originBytes;
+    if (original == null) throw StateError('Couldn\'t read the photo');
+    final out = await compute(
+      renderEdit,
+      EditJob(original, _adj, maxSide: _saveSide, quality: 92),
+    );
+    if (out == null) throw StateError('Couldn\'t edit the photo');
+    return out;
+  }
+
+  /// Shares the edit without saving it to the gallery.
+  Future<void> _share() async {
+    setState(() => _sharing = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final out = await _renderFull();
+      await shareJpeg(out, 'Pick_${DateTime.now().millisecondsSinceEpoch}.jpg');
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Couldn\'t share: $e')));
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
+  bool get _busy => _saving || _sharing;
+
   Future<void> _save() async {
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final original = await widget.asset.originBytes;
-      if (original == null) throw StateError('Couldn\'t read the photo');
-      final out = await compute(
-        renderEdit,
-        EditJob(original, _adj, maxSide: _saveSide, quality: 92),
-      );
-      if (out == null) throw StateError('Couldn\'t edit the photo');
+      final out = await _renderFull();
       final stamp = DateTime.now().millisecondsSinceEpoch;
       await PhotoManager.editor.saveImage(
         out,
@@ -206,19 +230,36 @@ class _EditScreenState extends State<EditScreen> {
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  icon: _saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.save_alt),
-                  label: Text(_saving ? 'Saving…' : 'Save copy'),
-                  onPressed: _saving || _adj.isNone ? null : _save,
-                ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: _sharing
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.share_outlined),
+                      label: Text(_sharing ? 'Preparing…' : 'Share'),
+                      onPressed: _busy ? null : _share,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton.icon(
+                      icon: _saving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.save_alt),
+                      label: Text(_saving ? 'Saving…' : 'Save copy'),
+                      onPressed: _busy || _adj.isNone ? null : _save,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

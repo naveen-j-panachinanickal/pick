@@ -25,6 +25,8 @@ Checked December 2026.
 | YuNet face detector (OpenCV Zoo) | MIT | Only if face landmarks are needed for alignment |
 | ONNX Runtime (Microsoft, native library) | MIT | Running SFace on the phone |
 | `flutter_onnxruntime` (Flutter wrapper) | MIT | Calls ONNX Runtime from Dart. Avoid `fonix` (GPL-3.0, copyleft) |
+| `share_plus` (Flutter Community) | BSD-3-Clause | Sharing photos through Android's share sheet (1.4.0). Adds no permissions |
+| `path_provider` (Flutter team) | BSD-3-Clause | Temporary file for sharing an edit (1.4.0) |
 
 ### Remaining risk (no licence fee, but worth knowing)
 - The model licences above are free. The photos the models were *trained* on may have

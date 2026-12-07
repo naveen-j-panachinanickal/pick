@@ -6,6 +6,7 @@ import 'package:photo_manager_image_provider/photo_manager_image_provider.dart';
 
 import '../ai/people_grouper.dart';
 import '../ai/pipeline.dart';
+import '../ai/share.dart';
 import '../models/photo_analysis.dart';
 import '../widgets/make_it_great.dart';
 import '../widgets/photo_tile.dart';
@@ -106,6 +107,15 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
     ));
   }
 
+  Future<void> _share(PhotoAnalysis photo) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await shareOriginal(widget.result.assets[photo.id]!);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Couldn\'t share: $e')));
+    }
+  }
+
   void _openSuggestions() {
     _bannerTimer?.cancel();
     setState(() => _bannerVisible = false);
@@ -145,6 +155,13 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text('$position · ${widget.useCase.label} score $score'),
+        actions: [
+          IconButton(
+            tooltip: 'Share',
+            icon: const Icon(Icons.share_outlined),
+            onPressed: () => _share(photo),
+          ),
+        ],
       ),
       body: Stack(
         children: [
