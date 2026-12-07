@@ -33,3 +33,6 @@ ios/Runner/GeneratedPluginRegistrant.*
 .env
 *.env
 releases/
+
+# Java memory dumps from out-of-memory builds
+*.hprof
