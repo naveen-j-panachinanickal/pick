@@ -14,8 +14,9 @@ comparison. The store build (`--android-project-arg store=true`) is plain "Pick"
 
 ## [1.2.0] - not yet tested on the phone
 
-- **People filter:** after the analysis, tap the people button. Pick groups the
-  faces into people; tap faces to filter, long-press to name them ("Ram").
+- **People filter:** starts by itself when the results open (photos are usable
+  meanwhile). Pick groups the faces into people; tap faces to filter,
+  long-press to name them ("Ram").
   "Only them" = Ram alone, or Ram and Sree with nobody else; "Includes" = every
   photo with them
 - Face fingerprints come from the SFace model (OpenCV, Apache 2.0), run on the

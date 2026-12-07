@@ -42,6 +42,10 @@ android {
             val version = flutter.versionName ?: "dev"
             applicationIdSuffix = ".v" + version.replace('.', '_')
             resValue("string", "app_name", "Pick $version")
+            // Test builds only need the 64-bit ARM code of modern phones; this
+            // drops ONNX Runtime's other chip types (141 MB -> much smaller).
+            // The store build is an app bundle, which Play splits per phone.
+            ndk { abiFilters += listOf("arm64-v8a") }
         }
     }
 

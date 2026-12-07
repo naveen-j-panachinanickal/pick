@@ -38,65 +38,66 @@ class _ResultsScreenState extends State<ResultsScreen> {
         .toList();
   }
 
+  // Finding people starts by itself when the results open; the photos are
+  // usable straight away and the people row fills in when it's ready.
+  final PeopleFinder _finder = PeopleFinder();
+  bool _finding = false;
+  (int, int) _progress = (0, 0);
+  String? _peopleError;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_hasFaces) {
+      _finding = true;
+      _findPeople();
+    }
+  }
+
+  @override
+  void dispose() {
+    _finder.cancel();
+    super.dispose();
+  }
+
   Future<void> _findPeople() async {
-    final finder = PeopleFinder();
-    final progress = ValueNotifier<(int, int)>((0, 0));
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: const Text('Finding people'),
-        content: ValueListenableBuilder<(int, int)>(
-          valueListenable: progress,
-          builder: (context, value, _) {
-            final (done, total) = value;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                LinearProgressIndicator(
-                    value: total == 0 ? null : done / total),
-                const SizedBox(height: 12),
-                Text(total == 0
-                    ? 'Loading the face model…'
-                    : '$done of $total photos with faces'),
-                const SizedBox(height: 8),
-                const Text('Faces stay on this phone and are never uploaded.'),
-              ],
-            );
-          },
-        ),
-        actions: [
-          TextButton(onPressed: finder.cancel, child: const Text('Stop')),
+    try {
+      final found = await _finder.run(
+        result,
+        onProgress: (done, total) {
+          if (mounted) setState(() => _progress = (done, total));
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _people = found;
+        _selected.clear();
+      });
+    } catch (e) {
+      if (mounted) setState(() => _peopleError = '$e');
+    } finally {
+      if (mounted) setState(() => _finding = false);
+    }
+  }
+
+  Widget _findingBar(BuildContext context) {
+    final (done, total) = _progress;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            total == 0
+                ? 'Finding people…'
+                : 'Finding people… $done of $total photos with faces',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 4),
+          LinearProgressIndicator(value: total == 0 ? null : done / total),
         ],
       ),
     );
-    PeopleResult? found;
-    Object? error;
-    try {
-      found = await finder.run(
-        result,
-        onProgress: (done, total) => progress.value = (done, total),
-      );
-    } catch (e) {
-      error = e;
-    }
-    if (!mounted) return;
-    Navigator.of(context).pop();
-    if (error != null || found == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Couldn\'t find people: $error')),
-      );
-      return;
-    }
-    setState(() {
-      _people = found;
-      _selected.clear();
-    });
-    if (found.visible().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('No one appears in more than one photo.')));
-    }
   }
 
   Future<void> _rename(Person person) async {
@@ -150,14 +151,6 @@ class _ResultsScreenState extends State<ResultsScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Your picks'),
-          actions: [
-            if (_hasFaces)
-              IconButton(
-                tooltip: _people == null ? 'Find people' : 'Find people again',
-                icon: const Icon(Icons.people_alt_outlined),
-                onPressed: _findPeople,
-              ),
-          ],
           bottom: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
@@ -169,7 +162,14 @@ class _ResultsScreenState extends State<ResultsScreen> {
         ),
         body: Column(
           children: [
+            if (_finding) _findingBar(context),
             if (_people != null) _peopleBar(context),
+            if (_peopleError != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Text('Couldn\'t find people: $_peopleError',
+                    style: Theme.of(context).textTheme.bodySmall),
+              ),
             _Summary(
               result: result,
               rejected: result.rejected().length,
