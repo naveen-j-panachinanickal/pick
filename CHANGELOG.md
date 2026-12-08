@@ -20,6 +20,10 @@ Theme: trips you keep.
   phone, so opening a trip again is almost instant. A photo edited since is
   measured again. Only measurements and face boxes are saved, never scores,
   face fingerprints or names
+- **Your trips:** every analysed trip is listed on the home screen with its
+  best photo, album, dates and photo count. Tap to open it again (only new or
+  edited photos are analysed). "Forget this trip" removes it and what Pick
+  found in its photos; the photos stay in the gallery
 
 ## [1.4.0] - not yet tested on the phone
 
