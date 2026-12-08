@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:photo_manager/photo_manager.dart';
+import 'package:photo_manager_image_provider/photo_manager_image_provider.dart';
 
 import '../ai/pipeline.dart';
 import '../models/photo_analysis.dart';
@@ -15,6 +16,9 @@ typedef TripChoice = ({
   DateTime from,
   DateTime to,
 });
+
+/// How many of the best photos so far are shown while analysing.
+const int _kBestSoFarSlots = kBestSoFar;
 
 /// Runs the analysis pipeline and shows progress.
 class AnalyzeScreen extends StatefulWidget {
@@ -34,6 +38,7 @@ class _AnalyzeScreenState extends State<AnalyzeScreen> {
   PipelineProgress _progress = const PipelineProgress(0, 0);
   Uint8List? _preview;
   final _stopwatch = Stopwatch();
+  late final _assetsById = {for (final a in widget.assets) a.id: a};
 
   @override
   void initState() {
@@ -100,6 +105,22 @@ class _AnalyzeScreenState extends State<AnalyzeScreen> {
     return 'About ${left.inSeconds + 1} s left';
   }
 
+  /// Slot [i] of "Best so far": a photo, or empty until one is found.
+  Widget _bestSoFarTile(int i) {
+    final picks = _progress.topPicks;
+    final asset = i < picks.length ? _assetsById[picks[i].id] : null;
+    if (asset == null) return const SizedBox.shrink();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Image(
+        image: AssetEntityImageProvider(asset,
+            isOriginal: false, thumbnailSize: const ThumbnailSize.square(200)),
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -123,6 +144,29 @@ class _AnalyzeScreenState extends State<AnalyzeScreen> {
                 ),
               ),
             ),
+            if (_progress.topPicks.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Best so far', style: theme.textTheme.titleSmall),
+              ),
+              const SizedBox(height: 8),
+              // Equal slots that share the width, so it fits any screen.
+              Row(
+                children: [
+                  for (var i = 0; i < _kBestSoFarSlots; i++)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: AspectRatio(
+                          aspectRatio: 1,
+                          child: _bestSoFarTile(i),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 24),
             LinearProgressIndicator(value: _progress.fraction),
             const SizedBox(height: 12),

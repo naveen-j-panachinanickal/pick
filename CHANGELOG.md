@@ -24,6 +24,9 @@ Theme: trips you keep.
   best photo, album, dates and photo count. Tap to open it again (only new or
   edited photos are analysed). "Forget this trip" removes it and what Pick
   found in its photos; the photos stay in the gallery
+- **Best so far:** while a trip is analysed, the six best photos found so far
+  appear under the progress bar (no blurry, eyes-closed or near-identical
+  shots), so the good ones show within seconds
 
 ## [1.4.0] - not yet tested on the phone
 

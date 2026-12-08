@@ -16,15 +16,20 @@ import 'face_analyzer.dart';
 import 'photo_editor.dart';
 import 'photo_scorer.dart';
 import 'quality_analyzer.dart';
+import 'top_picks.dart';
 
 /// Longest side of the thumbnail used for analysis.
 const int kThumbnailSize = 720;
 
 class PipelineProgress {
-  const PipelineProgress(this.done, this.total, {this.lastThumbnail});
+  const PipelineProgress(this.done, this.total,
+      {this.lastThumbnail, this.topPicks = const []});
   final int done;
   final int total;
   final Uint8List? lastThumbnail;
+
+  /// The best photos found so far, best first (see [TopPicks]).
+  final List<PhotoAnalysis> topPicks;
   double get fraction => total == 0 ? 1 : done / total;
 }
 
@@ -98,6 +103,7 @@ class AnalysisPipeline {
         '${(await getApplicationSupportDirectory()).path}/$kAnalysisCacheFileName'));
     await cache.load();
 
+    final picks = TopPicks(size: kBestSoFar);
     final photos = <PhotoAnalysis>[];
     final byId = <String, AssetEntity>{};
     var skipped = 0;
@@ -132,6 +138,7 @@ class AnalysisPipeline {
               skipped++;
             } else {
               photos.add(result);
+              picks.offer(result);
               byId[asset.id] = asset;
             }
           } catch (e, st) {
@@ -140,7 +147,8 @@ class AnalysisPipeline {
           } finally {
             done++;
             onProgress?.call(
-                PipelineProgress(done, assets.length, lastThumbnail: small));
+                PipelineProgress(done, assets.length,
+                lastThumbnail: small, topPicks: picks.photos));
           }
         }
       } finally {
@@ -269,6 +277,9 @@ List<FaceArea> faceAreasOf(PhotoAnalysis photo, AssetEntity asset) {
           (b.top + b.height) / th),
   ];
 }
+
+/// How many of the best photos so far are passed on while analysing.
+const int kBestSoFar = 6;
 
 /// How many photos are analysed at the same time.
 const int kParallelPhotos = 3;
