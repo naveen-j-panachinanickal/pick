@@ -12,6 +12,17 @@ From 1.1.0, each test version installs as **its own app** ("Pick 1.1.0", app ID
 `com.pickapp.pick.v1_1_0`), so older versions stay on the phone for side-by-side
 comparison. The store build (`--android-project-arg store=true`) is plain "Pick".
 
+## [2.1.0] - in progress, not yet tested on the phone
+
+Theme: finished results.
+
+- **Set as wallpaper:** a wallpaper button in the photo view opens Android's
+  own wallpaper screen, to move and zoom the photo and choose home and/or
+  lock screen. No extra library and no new permission
+- **Save to an album:** a button on the results screen copies the top 20
+  photos of the open tab (people filter included) into a new album,
+  "Pick - <trip>". The originals stay where they are
+
 ## [2.0.0] - in progress, not yet tested on the phone
 
 Theme: trips you keep.

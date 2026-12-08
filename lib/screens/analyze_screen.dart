@@ -64,7 +64,9 @@ class _AnalyzeScreenState extends State<AnalyzeScreen> {
     await _keepTrip(result);
     if (!mounted) return;
     await Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => ResultsScreen(result: result)),
+      MaterialPageRoute(
+          builder: (_) => ResultsScreen(
+              result: result, tripName: widget.trip?.albumName)),
     );
   }
 

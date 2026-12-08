@@ -4,15 +4,19 @@ import '../ai/people_finder.dart';
 import '../ai/people_grouper.dart';
 import '../ai/pipeline.dart';
 import '../models/photo_analysis.dart';
+import '../services/album_saver.dart';
 import '../widgets/photo_tile.dart';
 import 'photo_detail_screen.dart';
 
 /// Ranked results in tabs: Best / Social / Wallpaper / Print / Skipped,
 /// optionally filtered by people ("Ram alone", "Ram and Sree together").
 class ResultsScreen extends StatefulWidget {
-  const ResultsScreen({super.key, required this.result});
+  const ResultsScreen({super.key, required this.result, this.tripName});
 
   final AnalysisResult result;
+
+  /// Album the trip came from, used to name the "Pick - <trip>" album.
+  final String? tripName;
 
   /// How many photos per tab get a "#rank" badge (the suggested picks).
   static const int topPicks = 20;
@@ -65,6 +69,50 @@ class _ResultsScreenState extends State<ResultsScreen> {
     } catch (e) {
       // Silent: the photos work without people; the log says why.
       debugPrint('Pick: finding people failed: $e');
+    }
+  }
+
+  bool _savingAlbum = false;
+
+  /// Copies the top picks of tab [tab] (people filter included) into a
+  /// "Pick - <trip>" album, after asking. The Skipped tab saves Best.
+  Future<void> _saveToAlbum(int tab) async {
+    final useCase =
+        tab < UseCase.values.length ? UseCase.values[tab] : UseCase.best;
+    final picks = _filter(result.ranked(useCase))
+        .take(ResultsScreen.topPicks)
+        .map((p) => result.assets[p.id]!)
+        .toList();
+    if (picks.isEmpty) return;
+    final album = pickAlbumName(widget.tripName);
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Save ${picks.length} photos to "$album"?'),
+        content: Text('Pick copies the top ${picks.length} '
+            '${useCase.label} photos into a new album. Your originals stay '
+            'where they are.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Save')),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _savingAlbum = true);
+    try {
+      final saved = await savePicksToAlbum(picks, album);
+      messenger.showSnackBar(SnackBar(
+          content: Text(saved == picks.length
+              ? 'Saved $saved photos to "$album".'
+              : 'Saved $saved of ${picks.length} photos to "$album".')));
+    } finally {
+      if (mounted) setState(() => _savingAlbum = false);
     }
   }
 
@@ -124,6 +172,23 @@ class _ResultsScreenState extends State<ResultsScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Your picks'),
+          actions: [
+            // Builder: the tab controller is only reachable below this point.
+            Builder(
+              builder: (context) => IconButton(
+                tooltip: 'Save top picks to an album',
+                icon: _savingAlbum
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.photo_album_outlined),
+                onPressed: _savingAlbum
+                    ? null
+                    : () => _saveToAlbum(
+                        DefaultTabController.of(context).index),
+              ),
+            ),
+          ],
           bottom: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,

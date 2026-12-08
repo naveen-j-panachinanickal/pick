@@ -8,6 +8,7 @@ import '../ai/people_grouper.dart';
 import '../ai/pipeline.dart';
 import '../ai/share.dart';
 import '../models/photo_analysis.dart';
+import '../services/wallpaper.dart';
 import '../widgets/make_it_great.dart';
 import '../widgets/photo_tile.dart';
 import 'edit_screen.dart';
@@ -118,6 +119,16 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
     }
   }
 
+  Future<void> _setWallpaper(PhotoAnalysis photo) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await setAsWallpaper(widget.result.assets[photo.id]!);
+    } catch (e) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('This phone has no app for setting wallpapers.')));
+    }
+  }
+
   void _openSuggestions() {
     _bannerTimer?.cancel();
     setState(() => _bannerVisible = false);
@@ -158,6 +169,11 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
       appBar: AppBar(
         title: Text('$position · ${widget.useCase.label} score $score'),
         actions: [
+          IconButton(
+            tooltip: 'Set as wallpaper',
+            icon: const Icon(Icons.wallpaper),
+            onPressed: () => _setWallpaper(photo),
+          ),
           IconButton(
             tooltip: 'Share',
             icon: const Icon(Icons.share_outlined),
