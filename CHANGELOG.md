@@ -12,6 +12,15 @@ From 1.1.0, each test version installs as **its own app** ("Pick 1.1.0", app ID
 `com.pickapp.pick.v1_1_0`), so older versions stay on the phone for side-by-side
 comparison. The store build (`--android-project-arg store=true`) is plain "Pick".
 
+## [2.0.0] - in progress, not yet tested on the phone
+
+Theme: trips you keep.
+
+- **Remembers analysed photos:** each photo's measurements are saved on the
+  phone, so opening a trip again is almost instant. A photo edited since is
+  measured again. Only measurements and face boxes are saved, never scores,
+  face fingerprints or names
+
 ## [1.4.0] - not yet tested on the phone
 
 1.3.0 was never released; its features ship here together with sharing.

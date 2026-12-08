@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 import '../models/photo_analysis.dart';
+import 'analysis_cache.dart';
 import 'duplicate_grouper.dart';
 import 'face_analyzer.dart';
 import 'photo_editor.dart';
@@ -93,6 +94,9 @@ class AnalysisPipeline {
     final faceAnalyzer = FaceAnalyzer();
     final tmpDir = await getTemporaryDirectory();
     final timing = _StageTiming()..wall.start();
+    final cache = AnalysisCache(File(
+        '${(await getApplicationSupportDirectory()).path}/analysis_cache.json'));
+    await cache.load();
 
     final photos = <PhotoAnalysis>[];
     final byId = <String, AssetEntity>{};
@@ -109,9 +113,21 @@ class AnalysisPipeline {
           final asset = assets[i];
           Uint8List? small;
           try {
-            final result = await _analyseOne(
-                asset, faceAnalyzer, faceInput, timing,
-                onSmallThumbnail: (t) => small = t);
+            final modifiedMs = asset.modifiedDateTime.millisecondsSinceEpoch;
+            final remembered = cache.get(asset.id, modifiedMs: modifiedMs);
+            PhotoAnalysis? result;
+            if (remembered != null) {
+              timing.fromCache++;
+              result = remembered.toAnalysis(asset.id, scorer);
+            } else {
+              result = await _analyseOne(
+                  asset, faceAnalyzer, faceInput, timing,
+                  onSmallThumbnail: (t) => small = t);
+              if (result != null) {
+                cache.put(
+                    asset.id, CachedPhoto.of(result, modifiedMs: modifiedMs));
+              }
+            }
             if (result == null) {
               skipped++;
             } else {
@@ -136,6 +152,12 @@ class AnalysisPipeline {
       await Future.wait(List.generate(kParallelPhotos, worker));
     } finally {
       await faceAnalyzer.dispose();
+      // Saved even when cancelled, so the photos already measured are kept.
+      try {
+        await cache.save();
+      } catch (e) {
+        debugPrint('Pick: could not save the analysis cache: $e');
+      }
     }
 
     final groups = grouper.group(photos);
@@ -260,13 +282,15 @@ class _StageTiming {
   int faces = 0;
   int facesSkipped = 0;
   int faceErrors = 0;
+  int fromCache = 0;
 
   String summary(int analysed, int skipped) {
     final secs = wall.elapsedMilliseconds / 1000;
     final perPhoto =
         analysed == 0 ? 0 : wall.elapsedMilliseconds ~/ analysed;
     return 'Pick timing: $analysed photos ($skipped unreadable) in '
-        '${secs.toStringAsFixed(1)} s, $perPhoto ms/photo | busy time: '
+        '${secs.toStringAsFixed(1)} s, $perPhoto ms/photo, '
+        '$fromCache remembered | busy time: '
         'thumbnails ${thumbnails ~/ 1000} s, quality ${quality ~/ 1000} s, '
         'faces ${faces ~/ 1000} s | face check skipped on $facesSkipped blurry, '
         'failed on $faceErrors';
