@@ -129,14 +129,141 @@ Uint8List _unsharp(Uint8List rgb, int w, int h, double amount) {
   return out;
 }
 
+/// Crop shapes for where the photo is going.
+enum CropShape {
+  original('Original'),
+  insta('4:5 Instagram'),
+  story('9:16 Story'),
+  square('1:1 Square'),
+  print('4×6 Print');
+
+  const CropShape(this.label);
+  final String label;
+
+  /// Width / height for a photo of [w]×[h], or null to keep its shape.
+  /// Prints follow the photo: 3:2 for landscape, 2:3 for portrait.
+  double? ratioFor(int w, int h) => switch (this) {
+        CropShape.original => null,
+        CropShape.insta => 4 / 5,
+        CropShape.story => 9 / 16,
+        CropShape.square => 1,
+        CropShape.print => w >= h ? 3 / 2 : 2 / 3,
+      };
+}
+
+/// Where a face is, as fractions (0..1) of the photo's width and height.
+class FaceArea {
+  const FaceArea(this.left, this.top, this.right, this.bottom);
+  final double left, top, right, bottom;
+}
+
+/// Rotation and crop. [rotate] is in degrees, positive = clockwise.
+class Geometry {
+  const Geometry({this.rotate = 0, this.crop = CropShape.original});
+
+  static const none = Geometry();
+
+  final double rotate;
+  final CropShape crop;
+
+  bool get isNone => rotate == 0 && crop == CropShape.original;
+}
+
+/// How much a [w]×[h] photo turned by [degrees] must shrink (same shape) so
+/// no empty corners show.
+double straightenScale(int w, int h, double degrees) {
+  final a = degrees.abs() * math.pi / 180;
+  final c = math.cos(a), s = math.sin(a);
+  return math.min(w / (w * c + h * s), h / (w * s + h * c));
+}
+
+/// Rotates and crops interleaved RGB bytes. The crop is centred on [faces]
+/// when there are any, so people stay in the frame.
+({Uint8List rgb, int width, int height}) applyGeometry(
+    Uint8List rgb, int w, int h, Geometry g,
+    {List<FaceArea> faces = const []}) {
+  if (g.isNone) return (rgb: rgb, width: w, height: h);
+  final theta = g.rotate * math.pi / 180;
+  final cos = math.cos(theta), sin = math.sin(theta);
+
+  // The straightened area, then the crop shape inside it.
+  final k = straightenScale(w, h, g.rotate);
+  final areaW = w * k, areaH = h * k;
+  final ratio = g.crop.ratioFor(w, h);
+  var cw = areaW, ch = areaH;
+  if (ratio != null) {
+    if (areaW / areaH > ratio) {
+      cw = areaH * ratio;
+    } else {
+      ch = areaW / ratio;
+    }
+  }
+
+  // Centre on the faces (turned with the photo), but stay inside the area.
+  var ox = 0.0, oy = 0.0;
+  if (faces.isNotEmpty) {
+    var l = 1.0, t = 1.0, r = 0.0, b = 0.0;
+    for (final f in faces) {
+      l = math.min(l, f.left);
+      t = math.min(t, f.top);
+      r = math.max(r, f.right);
+      b = math.max(b, f.bottom);
+    }
+    final fx = ((l + r) / 2 - 0.5) * w, fy = ((t + b) / 2 - 0.5) * h;
+    ox = (cos * fx - sin * fy).clamp(-(areaW - cw) / 2, (areaW - cw) / 2);
+    oy = (sin * fx + cos * fy).clamp(-(areaH - ch) / 2, (areaH - ch) / 2);
+  }
+
+  final outW = math.max(1, cw.round()), outH = math.max(1, ch.round());
+  final out = Uint8List(outW * outH * 3);
+
+  if (g.rotate == 0) {
+    // Crop only: copy the rows.
+    final x0 = (w / 2 + ox - outW / 2).round().clamp(0, w - outW);
+    final y0 = (h / 2 + oy - outH / 2).round().clamp(0, h - outH);
+    for (var y = 0; y < outH; y++) {
+      final from = ((y0 + y) * w + x0) * 3;
+      out.setRange(y * outW * 3, (y + 1) * outW * 3, rgb, from);
+    }
+    return (rgb: out, width: outW, height: outH);
+  }
+
+  // Each output pixel, turned back into the photo, sampled bilinearly.
+  var o = 0;
+  for (var y = 0; y < outH; y++) {
+    final v = y + 0.5 - outH / 2 + oy;
+    for (var x = 0; x < outW; x++) {
+      final u = x + 0.5 - outW / 2 + ox;
+      final sx = (cos * u + sin * v + w / 2 - 0.5).clamp(0.0, w - 1.0);
+      final sy = (-sin * u + cos * v + h / 2 - 0.5).clamp(0.0, h - 1.0);
+      final x0 = sx.floor(), y0 = sy.floor();
+      final x1 = math.min(x0 + 1, w - 1), y1 = math.min(y0 + 1, h - 1);
+      final fx = sx - x0, fy = sy - y0;
+      final i00 = (y0 * w + x0) * 3, i01 = (y0 * w + x1) * 3;
+      final i10 = (y1 * w + x0) * 3, i11 = (y1 * w + x1) * 3;
+      for (var c = 0; c < 3; c++) {
+        final top = rgb[i00 + c] + (rgb[i01 + c] - rgb[i00 + c]) * fx;
+        final bot = rgb[i10 + c] + (rgb[i11 + c] - rgb[i10 + c]) * fx;
+        out[o++] = (top + (bot - top) * fy).round();
+      }
+    }
+  }
+  return (rgb: out, width: outW, height: outH);
+}
+
 /// Work for a background isolate: decode, straighten EXIF orientation,
-/// shrink to [maxSide], apply [adjustments], encode as JPEG.
+/// shrink to [maxSide], rotate and crop, apply [adjustments], encode as JPEG.
 class EditJob {
   const EditJob(this.bytes, this.adjustments,
-      {this.maxSide = 1080, this.quality = 90});
+      {this.geometry = Geometry.none,
+      this.faces = const [],
+      this.maxSide = 1080,
+      this.quality = 90});
 
   final Uint8List bytes;
   final Adjustments adjustments;
+  final Geometry geometry;
+  final List<FaceArea> faces;
   final int maxSide;
   final int quality;
 }
@@ -156,12 +283,18 @@ Uint8List? renderEdit(EditJob job) {
   if (image.numChannels != 3 || image.bitsPerChannel != 8) {
     image = image.convert(numChannels: 3, format: img.Format.uint8);
   }
-  final rgb = image.getBytes(order: img.ChannelOrder.rgb);
-  final edited =
-      applyAdjustments(rgb, image.width, image.height, job.adjustments);
+  final shaped = applyGeometry(
+    image.getBytes(order: img.ChannelOrder.rgb),
+    image.width,
+    image.height,
+    job.geometry,
+    faces: job.faces,
+  );
+  final edited = applyAdjustments(
+      shaped.rgb, shaped.width, shaped.height, job.adjustments);
   final result = img.Image.fromBytes(
-    width: image.width,
-    height: image.height,
+    width: shaped.width,
+    height: shaped.height,
     bytes: edited.buffer,
     numChannels: 3,
   );

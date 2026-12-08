@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:photo_manager/photo_manager.dart';
 
+import '../ai/horizon.dart';
 import '../ai/photo_editor.dart';
 import '../ai/photo_tips.dart';
 import '../ai/pipeline.dart';
@@ -14,10 +15,22 @@ import '../widgets/make_it_great.dart';
 /// suggested value. Hold the photo to see the original. "Save copy" adds a
 /// new photo to the gallery; the original is never changed.
 class EditScreen extends StatefulWidget {
-  const EditScreen({super.key, required this.asset, required this.tips});
+  const EditScreen({
+    super.key,
+    required this.asset,
+    required this.tips,
+    this.straighten,
+    this.faces = const [],
+  });
 
   final AssetEntity asset;
   final List<PhotoTip> tips;
+
+  /// Suggested rotation in degrees, or null when the photo isn't tilted.
+  final double? straighten;
+
+  /// Where the faces are, so crops keep them in the frame.
+  final List<FaceArea> faces;
 
   @override
   State<EditScreen> createState() => _EditScreenState();
@@ -29,6 +42,9 @@ class _EditScreenState extends State<EditScreen> {
   static const int _saveSide = 4096;
 
   late Adjustments _adj = adjustmentsFor(widget.tips);
+  late bool _straightenOn = widget.straighten != null;
+  late double _rotate = widget.straighten ?? 0;
+  CropShape _crop = CropShape.original;
   Uint8List? _original;
   Uint8List? _edited;
   bool _showOriginal = false;
@@ -61,7 +77,7 @@ class _EditScreenState extends State<EditScreen> {
     if (original == null) return;
     final id = ++_renderId;
     final out = await compute(
-        renderEdit, EditJob(original, _adj, maxSide: _previewSide));
+        renderEdit, _job(original, _previewSide));
     // A newer slider position may have started rendering meanwhile.
     if (!mounted || id != _renderId || out == null) return;
     setState(() => _edited = out);
@@ -73,8 +89,36 @@ class _EditScreenState extends State<EditScreen> {
     _debounce = Timer(const Duration(milliseconds: 150), _render);
   }
 
+  Geometry get _geometry => Geometry(
+        rotate: _straightenOn ? _rotate : 0,
+        crop: _crop,
+      );
+
+  /// Nothing to save: no colour change, no rotation, no crop.
+  bool get _unchanged => _adj.isNone && _geometry.isNone;
+
+  EditJob _job(Uint8List bytes, int maxSide, {int quality = 90}) => EditJob(
+        bytes,
+        _adj,
+        geometry: _geometry,
+        faces: widget.faces,
+        maxSide: maxSide,
+        quality: quality,
+      );
+
+  void _update(VoidCallback change) {
+    setState(change);
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 150), _render);
+  }
+
   void _resetToSuggestions() {
-    setState(() => _adj = adjustmentsFor(widget.tips));
+    setState(() {
+      _adj = adjustmentsFor(widget.tips);
+      _straightenOn = widget.straighten != null;
+      _rotate = widget.straighten ?? 0;
+      _crop = CropShape.original;
+    });
     _render();
   }
 
@@ -84,7 +128,7 @@ class _EditScreenState extends State<EditScreen> {
     if (original == null) throw StateError('Couldn\'t read the photo');
     final out = await compute(
       renderEdit,
-      EditJob(original, _adj, maxSide: _saveSide, quality: 92),
+      _job(original, _saveSide, quality: 92),
     );
     if (out == null) throw StateError('Couldn\'t edit the photo');
     return out;
@@ -184,6 +228,57 @@ class _EditScreenState extends State<EditScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               children: [
+                // Crop: one shape at a time.
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final c in CropShape.values)
+                      ChoiceChip(
+                        label: Text(c.label),
+                        selected: _crop == c,
+                        onSelected: (_) => _update(() => _crop = c),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                // Straighten: ticked when Pick found a tilt.
+                Row(
+                  children: [
+                    Checkbox(
+                      value: _straightenOn,
+                      onChanged: (v) =>
+                          _update(() => _straightenOn = v ?? false),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Straighten'),
+                          Text(
+                            widget.straighten != null
+                                ? 'suggested ${degreesLabel(widget.straighten!)}'
+                                : 'No tilt found; turn by hand',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.primary),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(degreesLabel(_straightenOn ? _rotate : 0),
+                        style: theme.textTheme.labelLarge),
+                  ],
+                ),
+                if (_straightenOn)
+                  Slider(
+                    value: _rotate,
+                    min: -kMaxTilt,
+                    max: kMaxTilt,
+                    divisions: (kMaxTilt * 20).round(),
+                    onChanged: (v) =>
+                        _update(() => _rotate = (v * 10).round() / 10),
+                  ),
+                const Divider(),
                 for (final a in Adjustment.values)
                   Row(
                     children: [
@@ -256,7 +351,7 @@ class _EditScreenState extends State<EditScreen> {
                             )
                           : const Icon(Icons.save_alt),
                       label: Text(_saving ? 'Saving…' : 'Save copy'),
-                      onPressed: _busy || _adj.isNone ? null : _save,
+                      onPressed: _busy || _unchanged ? null : _save,
                     ),
                   ),
                 ],

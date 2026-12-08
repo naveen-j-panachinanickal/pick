@@ -12,6 +12,7 @@ import 'package:photo_manager/photo_manager.dart';
 import '../models/photo_analysis.dart';
 import 'duplicate_grouper.dart';
 import 'face_analyzer.dart';
+import 'photo_editor.dart';
 import 'photo_scorer.dart';
 import 'quality_analyzer.dart';
 
@@ -229,6 +230,22 @@ Future<Uint8List?> thumbnailOf(AssetEntity asset, int longest,
       ? ThumbnailSize(w, h)
       : ThumbnailSize((w * scale).round(), (h * scale).round());
   return asset.thumbnailDataWithSize(size, quality: quality);
+}
+
+/// The photo's main faces as fractions of its width and height, for keeping
+/// them inside a crop. Face boxes are in `thumbnailOf(asset, kThumbnailSize)`
+/// pixels, so this redoes that thumbnail's size sum.
+List<FaceArea> faceAreasOf(PhotoAnalysis photo, AssetEntity asset) {
+  final w = math.max(1, asset.orientatedWidth);
+  final h = math.max(1, asset.orientatedHeight);
+  final scale = kThumbnailSize / math.max(w, h);
+  final tw = scale >= 1 ? w : (w * scale).round();
+  final th = scale >= 1 ? h : (h * scale).round();
+  return [
+    for (final b in FaceAnalyzer.mainFaceBoxes(photo.faceBoxes))
+      FaceArea(b.left / tw, b.top / th, (b.left + b.width) / tw,
+          (b.top + b.height) / th),
+  ];
 }
 
 /// How many photos are analysed at the same time.

@@ -7,7 +7,8 @@ import '../models/photo_analysis.dart';
 
 /// Everything Pick suggests for one photo: a better similar shot, and edits.
 class PhotoSuggestions {
-  PhotoSuggestions._(this.tips, this.betterShot, this.betterReason);
+  PhotoSuggestions._(
+      this.tips, this.straighten, this.betterShot, this.betterReason);
 
   factory PhotoSuggestions.of(AnalysisResult result, PhotoAnalysis photo) {
     PhotoAnalysis? better;
@@ -26,14 +27,22 @@ class PhotoSuggestions {
                 : 'A similar shot scores higher';
       }
     }
-    return PhotoSuggestions._(suggestTips(photo), better, reason);
+    return PhotoSuggestions._(
+        suggestTips(photo), suggestStraighten(photo), better, reason);
   }
 
   final List<PhotoTip> tips;
+
+  /// Degrees to turn the photo to level it, or null.
+  final double? straighten;
   final PhotoAnalysis? betterShot;
   final String? betterReason;
 
-  int get count => tips.length + (betterShot == null ? 0 : 1);
+  int get count =>
+      tips.length + (straighten == null ? 0 : 1) + (betterShot == null ? 0 : 1);
+
+  /// Edits that "Create edit" would start with.
+  bool get hasEdits => tips.isNotEmpty || straighten != null;
   bool get isEmpty => count == 0;
 }
 
@@ -88,56 +97,91 @@ class MakeItGreatCard extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: onOpenBetterShot,
           ),
+        if (s.straighten != null)
+          _TipRow(
+            icon: Icons.straighten,
+            label: 'Straighten',
+            reason: 'Photo looks tilted',
+            value: degreesLabel(s.straighten!),
+          ),
         for (final t in s.tips)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(
+          _TipRow(
+            icon: iconFor(t.adjustment),
+            label: t.adjustment.label,
+            reason: t.reason,
+            value: t.valueLabel,
+          ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: s.hasEdits
+              ? FilledButton.icon(
+                  icon: const Icon(Icons.tune),
+                  label: const Text('Create edit'),
+                  onPressed: onCreateEdit,
+                )
+              : OutlinedButton.icon(
+                  icon: const Icon(Icons.crop),
+                  label: const Text('Crop or edit'),
+                  onPressed: onCreateEdit,
+                ),
+        ),
+        const SizedBox(height: 4),
+        Text('Your original stays as it is. The edit is saved as a copy.',
+            style: theme.textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
+/// One suggestion: icon, what and why, and the value in a chip.
+class _TipRow extends StatelessWidget {
+  const _TipRow({
+    required this.icon,
+    required this.label,
+    required this.reason,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String reason;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Icon(icon, size: 22),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(iconFor(t.adjustment), size: 22),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(t.adjustment.label,
-                          style: theme.textTheme.bodyLarge),
-                      Text(t.reason, style: theme.textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    t.valueLabel,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: theme.colorScheme.onSecondaryContainer,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
+                Text(label, style: theme.textTheme.bodyLarge),
+                Text(reason, style: theme.textTheme.bodySmall),
               ],
             ),
           ),
-        if (s.tips.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              icon: const Icon(Icons.tune),
-              label: const Text('Create edit'),
-              onPressed: onCreateEdit,
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.secondaryContainer,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              value,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.onSecondaryContainer,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
-          const SizedBox(height: 4),
-          Text('Your original stays as it is. The edit is saved as a copy.',
-              style: theme.textTheme.bodySmall),
         ],
-      ],
+      ),
     );
   }
 }

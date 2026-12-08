@@ -14,6 +14,7 @@ class QualityMetrics {
     required this.colorfulness,
     required this.dHash,
     this.colorCast = 0,
+    this.tilt = 0,
   });
 
   /// Variance of the Laplacian over the whole image (in 0-255 units squared).
@@ -43,6 +44,10 @@ class QualityMetrics {
   /// Average red minus blue over the mid-tones, -1..1: above 0 looks too
   /// warm (yellow/orange), below 0 too cool (blue). Drives the Warmth tip.
   final double colorCast;
+
+  /// Degrees the photo's longest nearly level line (horizon, sea, table) is
+  /// off level; positive = turned clockwise. 0 when there is none to measure.
+  final double tilt;
 }
 
 /// Face measurements from ML Kit.

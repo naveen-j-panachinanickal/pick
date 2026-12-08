@@ -20,6 +20,13 @@ comparison. The store build (`--android-project-arg store=true`) is plain "Pick"
   "Share" in the editor sends the edited version (without saving it), through
   Android's share sheet: WhatsApp, Instagram, Bluetooth, anything. Pick itself
   still has no internet access; the app you share to does the sending
+- **Straighten:** Pick measures tilted horizons (sea, skyline, table) during
+  the pick and suggests a rotation ("Straighten -2.5°"). In the editor it's a
+  checkbox, ticked when a tilt was found, with a slider (±10°) to fine-tune or
+  turn by hand. Photos with no long straight line get no suggestion
+- **Crop:** choices in the editor: Original, 4:5 Instagram, 9:16 Story,
+  1:1 Square, 4×6 Print. The crop is placed so the faces stay in the frame.
+  "Crop or edit" is offered even when a photo needs no fixes
 
 - **Make it great:** in the photo view, scroll down to see what would make the
   photo better, with values: "Contrast +12", "Warmth -8", "Highlights -30".

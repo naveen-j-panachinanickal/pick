@@ -7,6 +7,7 @@ library;
 import 'dart:math' as math;
 
 import '../models/photo_analysis.dart';
+import 'horizon.dart';
 import 'photo_editor.dart';
 
 class PhotoTip {
@@ -91,6 +92,18 @@ List<PhotoTip> suggestTips(PhotoAnalysis photo) {
   tips.sort((a, b) => b.value.abs().compareTo(a.value.abs()));
   return tips;
 }
+
+/// Degrees to turn the photo to level it (positive = clockwise), or null
+/// when it isn't noticeably tilted or has no line to measure.
+double? suggestStraighten(PhotoAnalysis photo) {
+  final tilt = photo.quality.tilt;
+  if (tilt.abs() < kMinTilt || tilt.abs() > kMaxTilt) return null;
+  return -(tilt * 10).round() / 10;
+}
+
+/// "-2.5°" style label for a rotation.
+String degreesLabel(double d) =>
+    '${d > 0 ? '+' : ''}${d.toStringAsFixed(d == d.roundToDouble() ? 0 : 1)}°';
 
 /// The tips as editor values, to open the edit screen with.
 Adjustments adjustmentsFor(List<PhotoTip> tips) =>

@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as img;
 
 import '../models/photo_analysis.dart';
+import 'horizon.dart';
 
 /// Longest side the image is downscaled to before measuring.
 const int kAnalysisSize = 256;
@@ -122,6 +123,7 @@ QualityMetrics analyzeFrame(RgbFrame f) {
     colorfulness: colorfulness,
     dHash: differenceHash(luma, w, h),
     colorCast: castCount == 0 ? 0 : sumCast / castCount,
+    tilt: detectTilt(luma, w, h),
   );
 }
 

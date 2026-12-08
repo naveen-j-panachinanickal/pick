@@ -31,9 +31,11 @@ QualityMetrics metrics({
   double colorfulness = 50,
   int dHash = 0,
   double colorCast = 0,
+  double tilt = 0,
 }) =>
     QualityMetrics(
       colorCast: colorCast,
+      tilt: tilt,
       lapVarGlobal: lapVarGlobal,
       lapVarMaxTile: lapVarMaxTile,
       meanLuma: meanLuma,

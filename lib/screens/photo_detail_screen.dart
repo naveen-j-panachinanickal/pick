@@ -103,6 +103,8 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
       builder: (_) => EditScreen(
         asset: widget.result.assets[photo.id]!,
         tips: s.tips,
+        straighten: s.straighten,
+        faces: faceAreasOf(photo, widget.result.assets[photo.id]!),
       ),
     ));
   }
