@@ -20,6 +20,9 @@ const int kAnalysisCacheVersion = 1;
 /// Most photos remembered; the oldest entries are dropped past this.
 const int kAnalysisCacheMaxEntries = 20000;
 
+/// Name of the cache file in the app's private storage.
+const String kAnalysisCacheFileName = 'analysis_cache.json';
+
 /// Raw measurements of one photo, as remembered between runs.
 class CachedPhoto {
   const CachedPhoto({

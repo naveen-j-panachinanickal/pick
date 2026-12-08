@@ -35,6 +35,17 @@ class GalleryService {
     );
   }
 
+  /// The photos of album [albumId] taken from [from] up to (not including)
+  /// [to]; empty if the album is gone or has no photos in those dates.
+  Future<List<AssetEntity>> photosOfTrip(
+      String albumId, DateTime from, DateTime to) async {
+    final all = await albums(from: from, to: to);
+    for (final a in all) {
+      if (a.id == albumId) return photosIn(a);
+    }
+    return const [];
+  }
+
   /// All photos in [album] (already filtered by the dates the album list was
   /// queried with), oldest first.
   Future<List<AssetEntity>> photosIn(AssetPathEntity album) async {

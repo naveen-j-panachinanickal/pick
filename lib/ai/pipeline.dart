@@ -95,7 +95,7 @@ class AnalysisPipeline {
     final tmpDir = await getTemporaryDirectory();
     final timing = _StageTiming()..wall.start();
     final cache = AnalysisCache(File(
-        '${(await getApplicationSupportDirectory()).path}/analysis_cache.json'));
+        '${(await getApplicationSupportDirectory()).path}/$kAnalysisCacheFileName'));
     await cache.load();
 
     final photos = <PhotoAnalysis>[];

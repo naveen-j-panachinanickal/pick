@@ -4,13 +4,26 @@ import 'package:material_ui/material_ui.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 import '../ai/pipeline.dart';
+import '../models/photo_analysis.dart';
+import '../services/trip_history.dart';
 import 'results_screen.dart';
+
+/// Which trip is being analysed, so it can be kept in the trip list.
+typedef TripChoice = ({
+  String albumId,
+  String albumName,
+  DateTime from,
+  DateTime to,
+});
 
 /// Runs the analysis pipeline and shows progress.
 class AnalyzeScreen extends StatefulWidget {
-  const AnalyzeScreen({super.key, required this.assets});
+  const AnalyzeScreen({super.key, required this.assets, this.trip});
 
   final List<AssetEntity> assets;
+
+  /// Kept in the trip list when the analysis finishes; null keeps nothing.
+  final TripChoice? trip;
 
   @override
   State<AnalyzeScreen> createState() => _AnalyzeScreenState();
@@ -41,10 +54,35 @@ class _AnalyzeScreenState extends State<AnalyzeScreen> {
       },
     );
     _stopwatch.stop();
+    // Not mounted = the user left before the end: keep no half-done trip.
+    if (!mounted) return;
+    await _keepTrip(result);
     if (!mounted) return;
     await Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => ResultsScreen(result: result)),
     );
+  }
+
+  Future<void> _keepTrip(AnalysisResult result) async {
+    final trip = widget.trip;
+    if (trip == null || result.photos.isEmpty) return;
+    try {
+      final history = TripHistory(await privateFile(kTripHistoryFileName));
+      await history.load();
+      final best = result.ranked(UseCase.best);
+      history.add(Trip(
+        albumId: trip.albumId,
+        albumName: trip.albumName,
+        from: trip.from,
+        to: trip.to,
+        analysedAt: DateTime.now(),
+        photoIds: [for (final p in result.photos) p.id],
+        coverId: best.isEmpty ? result.photos.first.id : best.first.id,
+      ));
+      await history.save();
+    } catch (e) {
+      debugPrint('Pick: could not save the trip list: $e');
+    }
   }
 
   @override

@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:photo_manager/photo_manager.dart';
+import 'package:photo_manager_image_provider/photo_manager_image_provider.dart';
 
+import '../ai/analysis_cache.dart';
 import '../services/gallery_service.dart';
+import '../services/trip_history.dart';
 import 'analyze_screen.dart';
 
 /// Choose the trip: a date range and an album.
@@ -21,6 +24,8 @@ class _HomeScreenState extends State<HomeScreen> {
   List<AssetPathEntity> _albums = const [];
   final Map<String, int> _counts = {};
   AssetPathEntity? _album;
+  List<Trip> _trips = const [];
+  bool _opening = false;
 
   @override
   void initState() {
@@ -38,7 +43,77 @@ class _HomeScreenState extends State<HomeScreen> {
     final ok = await _gallery.requestAccess();
     if (!mounted) return;
     setState(() => _hasAccess = ok);
-    if (ok) await _loadAlbums();
+    if (ok) await Future.wait([_loadAlbums(), _loadTrips()]);
+  }
+
+  Future<TripHistory> _history() async {
+    final h = TripHistory(await privateFile(kTripHistoryFileName));
+    await h.load();
+    return h;
+  }
+
+  Future<void> _loadTrips() async {
+    final h = await _history();
+    if (mounted) setState(() => _trips = h.trips);
+  }
+
+  /// Opens a trip from the list again: its photos are remembered, so only
+  /// new or edited ones are analysed.
+  Future<void> _openTrip(Trip trip) async {
+    if (_opening) return;
+    setState(() => _opening = true);
+    try {
+      final assets = await _gallery.photosOfTrip(
+          trip.albumId, trip.from, trip.to.add(const Duration(days: 1)));
+      if (!mounted) return;
+      if (assets.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('The photos of this trip are no longer on the '
+                'phone.')));
+        return;
+      }
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => AnalyzeScreen(assets: assets, trip: (
+          albumId: trip.albumId,
+          albumName: trip.albumName,
+          from: trip.from,
+          to: trip.to,
+        )),
+      ));
+      await _loadTrips();
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  /// Removes the trip from the list and forgets its photos' measurements
+  /// (except those another trip still uses). The photos themselves stay.
+  Future<void> _forgetTrip(Trip trip) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Forget this trip?'),
+        content: const Text('Pick forgets what it found in these photos. '
+            'Your photos stay in your gallery.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Forget')),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    final h = await _history();
+    final unused = h.forget(trip);
+    await h.save();
+    final cache = AnalysisCache(await privateFile(kAnalysisCacheFileName));
+    await cache.load();
+    unused.forEach(cache.remove);
+    await cache.save();
+    await _loadTrips();
   }
 
   /// End of the selected end day, so photos from that day are included.
@@ -84,8 +159,15 @@ class _HomeScreenState extends State<HomeScreen> {
     final assets = await _gallery.photosIn(album);
     if (!mounted || assets.isEmpty) return;
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => AnalyzeScreen(assets: assets)),
+      MaterialPageRoute(
+          builder: (_) => AnalyzeScreen(assets: assets, trip: (
+                albumId: album.id,
+                albumName: album.name,
+                from: _range.start,
+                to: _range.end,
+              ))),
     );
+    await _loadTrips();
   }
 
   String _fmt(DateTime d) =>
@@ -145,6 +227,21 @@ class _HomeScreenState extends State<HomeScreen> {
             'social posts, wallpapers and prints.',
             style: theme.textTheme.bodyMedium,
           ),
+          if (_trips.isNotEmpty) ...[
+            const SizedBox(height: 28),
+            Text('Your trips', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            if (_opening) const LinearProgressIndicator(),
+            for (final t in _trips)
+              _TripCard(
+                trip: t,
+                dates: '${_fmt(t.from)} → ${_fmt(t.to)}',
+                onOpen: () => _openTrip(t),
+                onForget: () => _forgetTrip(t),
+              ),
+            const SizedBox(height: 12),
+            Text('Or pick a new trip', style: theme.textTheme.titleMedium),
+          ],
           const SizedBox(height: 28),
           Text('1. Trip dates', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
@@ -186,6 +283,61 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One trip in "Your trips": its best photo, album, dates and photo count.
+class _TripCard extends StatelessWidget {
+  const _TripCard({
+    required this.trip,
+    required this.dates,
+    required this.onOpen,
+    required this.onForget,
+  });
+
+  final Trip trip;
+  final String dates;
+  final VoidCallback onOpen;
+  final VoidCallback onForget;
+
+  @override
+  Widget build(BuildContext context) {
+    final cover = trip.coverId;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        onTap: onOpen,
+        leading: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: SizedBox.square(
+            dimension: 56,
+            child: cover == null
+                ? const Icon(Icons.photo)
+                : FutureBuilder<AssetEntity?>(
+                    future: AssetEntity.fromId(cover),
+                    builder: (context, snap) {
+                      final asset = snap.data;
+                      if (asset == null) return const Icon(Icons.photo);
+                      return Image(
+                        image: AssetEntityImageProvider(asset,
+                            isOriginal: false,
+                            thumbnailSize: const ThumbnailSize.square(160)),
+                        fit: BoxFit.cover,
+                      );
+                    },
+                  ),
+          ),
+        ),
+        title: Text(trip.albumName),
+        subtitle: Text('$dates · ${trip.photoCount} photos'),
+        trailing: PopupMenuButton<String>(
+          onSelected: (_) => onForget(),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'forget', child: Text('Forget this trip')),
+          ],
+        ),
       ),
     );
   }
